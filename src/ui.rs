@@ -2097,8 +2097,8 @@ fn modal_view(s: &AppState, c: Colors, dark: bool, modal: &Modal) -> El {
 fn sheet_with_actions(c: Colors, title: &str, body: El, actions: El) -> El {
     col()
         .key("modal-sheet")
-        .w(620.0)
-        .max_h(620.0)
+        .w(640.0)
+        .max_h(580.0)
         .padding(20.0)
         .gap(12.0)
         .radius(12.0)
@@ -2109,10 +2109,13 @@ fn sheet_with_actions(c: Colors, title: &str, body: El, actions: El) -> El {
         .modal(true, |s: &mut AppState| s.modal = None)
         .child(heading(title.to_string(), 18.0, c.text))
         .child(
-            el().key("modal-body")
+            col()
+                .key("modal-body")
                 .w_full()
-                .min_h(0.0)
-                .grow(1.0)
+                .max_h(380.0)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
                 .child(body),
         )
         .child(actions)
@@ -2123,13 +2126,7 @@ fn resource_preview_modal(c: Colors, dark: bool, preview: &ResourcePreviewState)
     let resource_id = preview.resource_id;
     match &preview.kind {
         PreviewKind::Markdown { text, truncated } => {
-            let mut body = col()
-                .key("resource-md")
-                .w_full()
-                .gap(8.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                });
+            let mut body = col().key("resource-md").w_full().gap(8.0);
             if *truncated {
                 body = body.child(muted_text(
                     "This file is large and was truncated to 5 MiB.",
@@ -2152,13 +2149,7 @@ fn resource_preview_modal(c: Colors, dark: bool, preview: &ResourcePreviewState)
             text: content,
             truncated,
         } => {
-            let mut body = col()
-                .key("resource-txt")
-                .w_full()
-                .gap(8.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                });
+            let mut body = col().key("resource-txt").w_full().gap(8.0);
             if *truncated {
                 body = body.child(muted_text(
                     "This file is large and was truncated to 5 MiB.",

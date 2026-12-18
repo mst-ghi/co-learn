@@ -1,0 +1,2248 @@
+//! Rune views for every screen and modal.
+
+use crate::app::{AppState, Modal, PlayerTab, PreviewKind, ResourcePreviewState, Screen, Toast};
+use crate::format::{
+    format_clock, format_date_english, format_duration, format_integer_with_commas,
+};
+use crate::models::*;
+use rune::Color;
+use rune::tok::{self, type_};
+use rune::{
+    Block, Cx, El, FileDialogOptions, Mark, ScrollSpec, TextStyle, Tx, col, el, oklch, row, text,
+};
+use rune_kit::{BarChart, Kit, LineChart, Markdown, TextArea, TextInput};
+use std::path::PathBuf;
+
+#[derive(Clone, Copy)]
+struct Colors {
+    bg: Color,
+    card: Color,
+    border: Color,
+    text: Color,
+    muted: Color,
+    accent: Color,
+    accent_text: Color,
+    hover: Color,
+    press: Color,
+    danger: Color,
+    success: Color,
+    overlay: Color,
+    track: Color,
+}
+
+fn colors(dark: bool) -> Colors {
+    let t = tok::theme(dark);
+    let accent = if dark {
+        oklch(0.72, 0.12, 250.0)
+    } else {
+        oklch(0.55, 0.16, 250.0)
+    };
+    let accent_text = if dark {
+        oklch(0.15, 0.01, 250.0)
+    } else {
+        oklch(0.985, 0.0, 0.0)
+    };
+    Colors {
+        bg: t.bg,
+        card: t.card,
+        border: t.card_border,
+        text: t.text,
+        muted: t.text_secondary,
+        accent,
+        accent_text,
+        hover: t.hover,
+        press: t.press,
+        danger: if dark {
+            oklch(0.66, 0.18, 25.0)
+        } else {
+            oklch(0.56, 0.2, 25.0)
+        },
+        success: if dark {
+            oklch(0.72, 0.14, 145.0)
+        } else {
+            oklch(0.54, 0.15, 145.0)
+        },
+        overlay: Color::BLACK.alpha(0.55),
+        track: t.control_track,
+    }
+}
+
+fn heading(value: impl Into<String>, size: f32, color: Color) -> El {
+    let value: String = value.into();
+    text(value).font(TextStyle::new(size, 700.0)).color(color)
+}
+
+fn label_text(value: impl Into<String>, color: Color) -> El {
+    let value: String = value.into();
+    text(value).font(type_::BODY).color(color).wrap()
+}
+
+fn muted_text(value: impl Into<String>, color: Color) -> El {
+    let value: String = value.into();
+    text(value).font(type_::LABEL).color(color).wrap()
+}
+
+fn button(
+    c: Colors,
+    key: impl Into<String>,
+    label: impl Into<String>,
+    primary: bool,
+    handler: impl Fn(&mut AppState) + 'static,
+) -> El {
+    let key = key.into();
+    let label = label.into();
+    let bg = if primary { c.accent } else { c.card };
+    let fg = if primary { c.accent_text } else { c.text };
+    el().key(key)
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .px(11.0)
+        .py(6.0)
+        .radius(7.0)
+        .fill(bg)
+        .border(1.0, if primary { bg } else { c.border })
+        .hover(if primary {
+            c.accent.alpha(0.88)
+        } else {
+            c.hover
+        })
+        .press(if primary {
+            c.accent.alpha(0.78)
+        } else {
+            c.press
+        })
+        .child(text(label).font(TextStyle::new(12.5, 500.0)).color(fg))
+        .on_press(move |s: &mut AppState| handler(s))
+}
+
+fn button_tx(
+    c: Colors,
+    key: impl Into<String>,
+    label: impl Into<String>,
+    primary: bool,
+    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
+) -> El {
+    let key = key.into();
+    let label = label.into();
+    let bg = if primary { c.accent } else { c.card };
+    let fg = if primary { c.accent_text } else { c.text };
+    el().key(key)
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .px(11.0)
+        .py(6.0)
+        .radius(7.0)
+        .fill(bg)
+        .border(1.0, if primary { bg } else { c.border })
+        .hover(if primary {
+            c.accent.alpha(0.88)
+        } else {
+            c.hover
+        })
+        .press(if primary {
+            c.accent.alpha(0.78)
+        } else {
+            c.press
+        })
+        .child(text(label).font(TextStyle::new(12.5, 500.0)).color(fg))
+        .on_press(move |s: &mut AppState, tx: &mut Tx| handler(s, tx))
+}
+
+fn tiny_button(
+    c: Colors,
+    key: impl Into<String>,
+    label: impl Into<String>,
+    handler: impl Fn(&mut AppState) + 'static,
+) -> El {
+    button(c, key, label, false, handler).px(7.0).py(3.0)
+}
+
+fn progress_bar(c: Colors, width: f32, pct: i64, color: Color) -> El {
+    let clamped = pct.clamp(0, 100);
+    let fill_width = (width * clamped as f32 / 100.0).max(if clamped > 0 { 3.0 } else { 0.0 });
+    el().w(width)
+        .h(8.0)
+        .radius(4.0)
+        .fill(c.track)
+        .child(el().w(fill_width).h(8.0).radius(4.0).fill(color))
+}
+
+fn resolve_dark(s: &AppState, cx: &Cx<AppState>) -> bool {
+    match s.settings.theme.as_str() {
+        "dark" => true,
+        "light" => false,
+        _ => cx.system_dark(),
+    }
+}
+
+// --------------------------------------------------------------------------
+// Frame and titlebar
+// --------------------------------------------------------------------------
+
+fn window_button(
+    c: Colors,
+    key: &'static str,
+    label: &'static str,
+    glyph: &'static str,
+    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
+) -> El {
+    let _ = c;
+    let _ = label;
+    el().key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .px(9.0)
+        .py(4.0)
+        .radius(5.0)
+        .fill(c.track)
+        .hover(c.hover)
+        .press(c.press)
+        .child(text(glyph).font(TextStyle::new(13.0, 600.0)).color(c.text))
+        .on_press(move |s: &mut AppState, tx: &mut Tx| handler(s, tx))
+}
+
+fn titlebar(cx: &mut Cx<AppState>, c: Colors, s: &AppState, dark: bool) -> El {
+    const HEIGHT: f32 = 44.0;
+    cx.caption_color(if dark { Color::WHITE } else { Color::BLACK });
+    cx.titlebar_height(HEIGHT);
+    let insets = cx.chrome_insets();
+    let full_screen = cx.is_full_screen();
+    let title = match &s.screen {
+        Screen::Library => "Co Learn".to_string(),
+        Screen::Course(_) => "Co Learn — Course".to_string(),
+        Screen::Player(_) => "Co Learn — Player".to_string(),
+        Screen::Stats => "Co Learn — Statistics".to_string(),
+        Screen::Settings => "Co Learn — Settings".to_string(),
+    };
+    row()
+        .key("titlebar")
+        .w_full()
+        .h(HEIGHT)
+        .fill(c.bg)
+        .center_y()
+        .window_drag()
+        .pl(insets.leading + 12.0)
+        .pr(insets.trailing + 12.0)
+        .gap(8.0)
+        .child(text(title).font(TextStyle::new(13.0, 600.0)).color(c.text))
+        .child(el().grow(1.0))
+        .child(window_button(
+            c,
+            "win-minimize",
+            "Minimize",
+            "—",
+            |_, tx| tx.minimize(),
+        ))
+        .child(window_button(
+            c,
+            "win-maximize",
+            "Maximize or restore",
+            "□",
+            |_, tx| tx.toggle_maximized(),
+        ))
+        .child(window_button(
+            c,
+            "win-fullscreen",
+            if full_screen {
+                "Exit full screen"
+            } else {
+                "Full screen"
+            },
+            "⛶",
+            move |_, tx| tx.set_full_screen(!full_screen),
+        ))
+        .child(window_button(c, "win-close", "Close", "✕", |s, _| {
+            s.modal = Some(Modal::ConfirmClose);
+        }))
+}
+
+pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
+    let dark = resolve_dark(s, cx);
+    let c = colors(dark);
+    let screen = match &s.screen {
+        Screen::Library => library_view(s, c),
+        Screen::Course(_) => course_view(s, c),
+        Screen::Player(_) => player_view(s, c, dark),
+        Screen::Stats => stats_view(s, c, dark),
+        Screen::Settings => settings_view(s, c),
+    };
+    let mut root = col()
+        .key("root")
+        .w_full()
+        .h_full()
+        .fill(c.bg)
+        .child(titlebar(cx, c, s, dark));
+    if let Some(error) = &s.startup_error {
+        root = root.child(
+            row()
+                .key("startup-error")
+                .w_full()
+                .px(16.0)
+                .py(8.0)
+                .fill(c.danger.alpha(0.18))
+                .child(text(error.clone()).font(type_::LABEL).color(c.text).wrap()),
+        );
+    }
+    if let Some(toast) = &s.toast {
+        root = root.child(toast_bar(c, toast));
+    }
+    root = root.child(
+        el().key("content")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(screen),
+    );
+    if let Some(modal) = &s.modal {
+        root = root.child(modal_view(s, c, dark, modal));
+    }
+    root
+}
+
+fn toast_bar(c: Colors, toast: &Toast) -> El {
+    row()
+        .key("toast")
+        .w_full()
+        .px(16.0)
+        .py(7.0)
+        .gap(10.0)
+        .center_y()
+        .fill(if toast.is_error {
+            c.danger.alpha(0.2)
+        } else {
+            c.accent.alpha(0.16)
+        })
+        .child(
+            text(toast.message.clone())
+                .font(type_::LABEL)
+                .color(c.text)
+                .wrap(),
+        )
+        .child(el().grow(1.0))
+        .child(tiny_button(c, "toast-dismiss", "Dismiss", |s| {
+            s.toast = None
+        }))
+}
+
+// --------------------------------------------------------------------------
+// Library
+// --------------------------------------------------------------------------
+
+fn top_nav(c: Colors, s: &AppState) -> El {
+    row()
+        .key("top-nav")
+        .gap(8.0)
+        .center_y()
+        .child(button(
+            c,
+            "nav-library",
+            "Library",
+            matches!(s.screen, Screen::Library),
+            |s| s.navigate(Screen::Library),
+        ))
+        .child(button(
+            c,
+            "nav-stats",
+            "Statistics",
+            matches!(s.screen, Screen::Stats),
+            |s| s.navigate(Screen::Stats),
+        ))
+        .child(button(
+            c,
+            "nav-settings",
+            "Settings",
+            matches!(s.screen, Screen::Settings),
+            |s| s.navigate(Screen::Settings),
+        ))
+}
+
+fn add_course_button(c: Colors) -> El {
+    button_tx(c, "add-course", "Add Course", true, |_, tx| {
+        let options = FileDialogOptions {
+            title: "Choose a course folder".to_string(),
+            ..Default::default()
+        };
+        tx.open_folder(options, |s: &mut AppState, result, _| match result {
+            Ok(Some(path)) => s.start_add_course(path),
+            Ok(None) => {}
+            Err(e) => s.toast_error(e.to_string()),
+        });
+    })
+}
+
+fn library_view(s: &AppState, c: Colors) -> El {
+    let mut content = col()
+        .key("library")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .padding(24.0)
+        .gap(16.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
+    content = content.child(
+        row()
+            .key("library-header")
+            .w_full()
+            .gap(12.0)
+            .center_y()
+            .child(heading("Courses", 24.0, c.text))
+            .child(el().grow(1.0))
+            .child(add_course_button(c))
+            .child(button(c, "theme-cycle", theme_label(s), false, |s| {
+                let next = match s.settings.theme.as_str() {
+                    "system" => "dark",
+                    "dark" => "light",
+                    _ => "system",
+                };
+                s.set_theme(next);
+            })),
+    );
+    content = content.child(top_nav(c, s));
+
+    if !s.continue_watching.is_empty() {
+        content = content.child(heading("Continue watching", 15.0, c.text));
+        for item in &s.continue_watching {
+            let id = item.video_id;
+            let title = item.title.clone();
+            let course = item.course_title.clone();
+            let chapter = item.chapter_title.clone().unwrap_or_default();
+            let pct = item.progress_pct;
+            let pos = format_clock(item.last_position_sec);
+            content = content.child(
+                row()
+                    .key(format!("continue-{}", item.video_id))
+                    .w_full()
+                    .padding(12.0)
+                    .gap(12.0)
+                    .radius(10.0)
+                    .fill(c.card)
+                    .border(1.0, c.border)
+                    .center_y()
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .gap(4.0)
+                            .child(text(title).font(TextStyle::new(13.5, 600.0)).color(c.text))
+                            .child(muted_text(format!("{course} · {chapter} · {pos}"), c.muted))
+                            .child(progress_bar(c, 260.0, pct, c.accent)),
+                    )
+                    .child(button(
+                        c,
+                        format!("continue-open-{}", item.video_id),
+                        "Open",
+                        true,
+                        move |s| s.open_video(id),
+                    )),
+            );
+        }
+    }
+
+    if s.library.is_empty() {
+        content = content.child(
+            col()
+                .key("library-empty")
+                .w_full()
+                .padding(28.0)
+                .gap(10.0)
+                .radius(12.0)
+                .fill(c.card)
+                .border(1.0, c.border)
+                .center()
+                .child(heading("No courses yet", 18.0, c.text))
+                .child(label_text(
+                    "Choose a folder that contains chapters and videos. Co Learn scans it automatically and keeps your progress, notes, and statistics on this computer.",
+                    c.muted,
+                ))
+                .child(add_course_button(c)),
+        );
+        return content;
+    }
+
+    content = content.child(heading("Your library", 15.0, c.text));
+    for course in &s.library {
+        let id = course.id;
+        let title = course.title.clone();
+        let initial: String = title
+            .chars()
+            .next()
+            .map(|ch| ch.to_string())
+            .unwrap_or_else(|| "?".into());
+        let meta = if course.video_count == 0 {
+            "No videos".to_string()
+        } else {
+            format!(
+                "{} video{} · {} completed · {} watched",
+                format_integer_with_commas(course.video_count as i64),
+                if course.video_count == 1 { "" } else { "s" },
+                course.completed_count,
+                format_duration(course.total_watched_sec)
+            )
+        };
+        let time_line = match (course.total_duration_sec, course.remaining_sec) {
+            (Some(total), Some(remaining)) => format!(
+                "{} total · {} remaining",
+                format_duration(total),
+                format_duration(remaining)
+            ),
+            _ => format!(
+                "{} tracked · {} unknown durations",
+                format_duration(course.total_watched_sec),
+                course.unknown_duration_count
+            ),
+        };
+        let last = course
+            .last_watched_video
+            .as_ref()
+            .map(|v| {
+                format!(
+                    "Last watched: {} at {}",
+                    v.title,
+                    format_clock(v.position_sec)
+                )
+            })
+            .unwrap_or_else(|| "Not started".to_string());
+        let card = row()
+            .key(format!("course-card-{}", id))
+            .w_full()
+            .padding(16.0)
+            .gap(16.0)
+            .radius(12.0)
+            .fill(c.card)
+            .border(1.0, c.border)
+            .child(match s.covers.get(&id) {
+                Some(image) => el()
+                    .w(84.0)
+                    .h(84.0)
+                    .radius(10.0)
+                    .clip_rounded(10.0)
+                    .pixels_fit(image.pixels(), rune::SurfaceFit::Fill),
+                None => el()
+                    .w(84.0)
+                    .h(84.0)
+                    .radius(10.0)
+                    .fill(c.accent.alpha(0.22))
+                    .center()
+                    .child(
+                        text(initial)
+                            .font(TextStyle::new(30.0, 700.0))
+                            .color(c.accent),
+                    ),
+            })
+            .child(
+                col()
+                    .grow(1.0)
+                    .gap(5.0)
+                    .child(text(title).font(TextStyle::new(17.0, 650.0)).color(c.text))
+                    .child(muted_text(meta, c.muted))
+                    .child(muted_text(time_line, c.muted))
+                    .child(muted_text(last, c.muted))
+                    .child(progress_bar(c, 360.0, course.progress_pct, c.accent))
+                    .child(
+                        row()
+                            .gap(6.0)
+                            .center_y()
+                            .child(button(
+                                c,
+                                format!("course-open-{}", id),
+                                "Open",
+                                true,
+                                move |s| s.open_course(id),
+                            ))
+                            .child(button(
+                                c,
+                                format!("course-update-{}", id),
+                                "Update Structure",
+                                false,
+                                move |s| s.start_update_scan(id),
+                            ))
+                            .child(button_tx(
+                                c,
+                                format!("course-folder-{}", id),
+                                "Open Folder",
+                                false,
+                                move |s, tx| s.open_course_folder(id, tx),
+                            ))
+                            .child(button(
+                                c,
+                                format!("course-remove-{}", id),
+                                "Remove",
+                                false,
+                                move |s| {
+                                    let title = s
+                                        .library
+                                        .iter()
+                                        .find(|course| course.id == id)
+                                        .map(|course| course.title.clone())
+                                        .unwrap_or_else(|| "this course".to_string());
+                                    s.modal = Some(Modal::RemoveCourse {
+                                        course_id: id,
+                                        title,
+                                    });
+                                },
+                            )),
+                    ),
+            );
+        content = content.child(card);
+    }
+    content
+}
+
+fn theme_label(s: &AppState) -> String {
+    match s.settings.theme.as_str() {
+        "dark" => "Theme: Dark".to_string(),
+        "light" => "Theme: Light".to_string(),
+        _ => "Theme: System".to_string(),
+    }
+}
+
+// --------------------------------------------------------------------------
+// Course page
+// --------------------------------------------------------------------------
+
+fn course_view(s: &AppState, c: Colors) -> El {
+    let Some(course) = &s.course else {
+        return empty_state(c, "Course not loaded");
+    };
+    let course_id = course.id;
+    let mut content = col()
+        .key("course")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .padding(24.0)
+        .gap(14.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
+    content = content.child(
+        row()
+            .key("course-header")
+            .w_full()
+            .gap(10.0)
+            .center_y()
+            .child(button(c, "course-back", "← Library", false, |s| {
+                s.navigate(Screen::Library)
+            }))
+            .child(heading(course.title.clone(), 22.0, c.text))
+            .child(el().grow(1.0))
+            .child(button(
+                c,
+                "course-update",
+                "Update Structure",
+                false,
+                move |s| s.start_update_scan(course_id),
+            ))
+            .child(button_tx(
+                c,
+                "course-open-folder",
+                "Open Folder",
+                false,
+                move |s, tx| s.open_course_folder(course_id, tx),
+            ))
+            .child(button_tx(
+                c,
+                "course-export-md",
+                "Export Notes (MD)",
+                false,
+                move |_, tx| {
+                    let options = FileDialogOptions {
+                        title: "Export notes as Markdown".to_string(),
+                        file_name: Some("notes.md".to_string()),
+                        ..Default::default()
+                    };
+                    tx.save_file(options, |s: &mut AppState, result, _| match result {
+                        Ok(Some(path)) => s.export_notes_to(ExportFormat::Md, path),
+                        Ok(None) => {}
+                        Err(e) => s.toast_error(e.to_string()),
+                    });
+                },
+            ))
+            .child(button_tx(
+                c,
+                "course-export-json",
+                "Export Notes (JSON)",
+                false,
+                move |_, tx| {
+                    let options = FileDialogOptions {
+                        title: "Export notes as JSON".to_string(),
+                        file_name: Some("notes.json".to_string()),
+                        ..Default::default()
+                    };
+                    tx.save_file(options, |s: &mut AppState, result, _| match result {
+                        Ok(Some(path)) => s.export_notes_to(ExportFormat::Json, path),
+                        Ok(None) => {}
+                        Err(e) => s.toast_error(e.to_string()),
+                    });
+                },
+            ))
+            .child(button(c, "course-remove", "Remove", false, move |s| {
+                let title = s
+                    .course
+                    .as_ref()
+                    .map(|c| c.title.clone())
+                    .unwrap_or_default();
+                s.modal = Some(Modal::RemoveCourse { course_id, title });
+            })),
+    );
+    if let Some(description) = course
+        .description
+        .as_deref()
+        .filter(|d| !d.trim().is_empty())
+    {
+        content = content.child(label_text(description.to_string(), c.muted));
+    }
+    content = content.child(top_nav(c, s));
+
+    let total_line = match (course.total_duration_sec, course.time_progress_pct) {
+        (Some(total), Some(pct)) => {
+            format!("{} total · {}% time watched", format_duration(total), pct)
+        }
+        _ => format!(
+            "{} known · {} unknown duration",
+            format_duration(course.total_duration_sec.unwrap_or(0.0)),
+            course.unknown_duration_count
+        ),
+    };
+    let cards = row()
+        .key("course-stats")
+        .w_full()
+        .gap(10.0)
+        .child(stat_card(
+            c,
+            "Watched",
+            format_duration(course.total_watched_sec),
+        ))
+        .child(stat_card(
+            c,
+            "Progress",
+            format!("{}%", course.progress_pct),
+        ))
+        .child(stat_card(
+            c,
+            "Videos",
+            format!("{} / {}", course.completed_count, course.video_count),
+        ))
+        .child(stat_card(c, "Course time", total_line));
+    content = content.child(cards);
+
+    for chapter in &course.chapters {
+        let chapter_id = chapter.id;
+        let collapsed = s.collapsed_chapters.contains(&chapter_id);
+        let title = chapter.title.clone();
+        let duration = format_duration(chapter.duration_sec as f64);
+        let count = chapter.videos.len();
+        content = content.child(
+            row()
+                .key(format!("chapter-header-{}", chapter_id))
+                .w_full()
+                .px(12.0)
+                .py(9.0)
+                .radius(9.0)
+                .fill(c.card)
+                .border(1.0, c.border)
+                .center_y()
+                .gap(10.0)
+                .child(
+                    el().key(format!("chapter-toggle-{}", chapter_id))
+                        .role("button")
+                        .label(format!(
+                            "{} {}",
+                            if collapsed { "Expand" } else { "Collapse" },
+                            title
+                        ))
+                        .focusable(true)
+                        .grow(1.0)
+                        .child(
+                            text(format!("{}  {}", if collapsed { "▸" } else { "▾" }, title))
+                                .font(TextStyle::new(14.0, 600.0))
+                                .color(c.text),
+                        )
+                        .on_press(move |s: &mut AppState| {
+                            if !s.collapsed_chapters.remove(&chapter_id) {
+                                s.collapsed_chapters.insert(chapter_id);
+                            }
+                        }),
+                )
+                .child(muted_text(
+                    format!(
+                        "{count} video{} · {duration}",
+                        if count == 1 { "" } else { "s" }
+                    ),
+                    c.muted,
+                )),
+        );
+        if collapsed {
+            continue;
+        }
+        for video in &chapter.videos {
+            let id = video.id;
+            let title = video.title.clone();
+            let duration = video
+                .duration_sec
+                .filter(|d| *d > 0.0)
+                .map(format_duration)
+                .unwrap_or_else(|| "—".to_string());
+            let pct = match video.duration_sec.filter(|d| *d > 0.0) {
+                Some(d) => ((video.watched_sec / d) * 100.0).clamp(0.0, 100.0).round() as i64,
+                None => 0,
+            };
+            let completed = video.completed;
+            let resource_kinds = video.resource_kinds.clone();
+            let mut vrow = row()
+                .key(format!("video-row-{}", id))
+                .w_full()
+                .px(12.0)
+                .py(8.0)
+                .gap(10.0)
+                .radius(8.0)
+                .fill(c.card.alpha(0.55))
+                .center_y()
+                .child(
+                    el().key(format!("video-open-{}", id))
+                        .role("button")
+                        .label(format!("Open {}", title))
+                        .focusable(true)
+                        .grow(1.0)
+                        .gap(8.0)
+                        .center_y()
+                        .child(
+                            text(if completed { "✓" } else { "▶" })
+                                .font(type_::BODY)
+                                .color(if completed { c.success } else { c.muted }),
+                        )
+                        .child(text(title).font(TextStyle::new(13.5, 500.0)).color(c.text))
+                        .on_press(move |s: &mut AppState| s.open_video(id)),
+                )
+                .child(muted_text(format!("{pct}%"), c.muted))
+                .child(progress_bar(
+                    c,
+                    120.0,
+                    pct,
+                    if completed { c.success } else { c.accent },
+                ))
+                .child(muted_text(duration, c.muted));
+            for kind in resource_kinds {
+                vrow = vrow.child(
+                    el().px(5.0).py(1.0).radius(4.0).fill(c.track).child(
+                        text(kind_short(&kind))
+                            .font(TextStyle::new(9.5, 600.0))
+                            .color(c.muted),
+                    ),
+                );
+            }
+            vrow = vrow.child(tiny_button(
+                c,
+                format!("video-complete-{}", id),
+                if completed {
+                    "Mark unfinished"
+                } else {
+                    "Mark completed"
+                },
+                move |s| s.toggle_complete(id),
+            ));
+            content = content.child(vrow);
+        }
+    }
+    let _ = course_id;
+    content
+}
+
+fn stat_card(c: Colors, title: &'static str, value: String) -> El {
+    col()
+        .key(format!("stat-{}", title.to_lowercase().replace(' ', "-")))
+        .w(190.0)
+        .padding(13.0)
+        .gap(4.0)
+        .radius(10.0)
+        .fill(c.card)
+        .border(1.0, c.border)
+        .child(text(title).font(type_::LABEL).color(c.muted))
+        .child(
+            text(value)
+                .font(TextStyle::new(18.0, 650.0))
+                .color(c.text)
+                .wrap(),
+        )
+}
+
+fn empty_state(c: Colors, message: &str) -> El {
+    col()
+        .key("empty")
+        .w_full()
+        .h_full()
+        .center()
+        .fill(c.bg)
+        .child(heading(message.to_string(), 16.0, c.muted))
+}
+
+// --------------------------------------------------------------------------
+// Player
+// --------------------------------------------------------------------------
+
+fn player_view(s: &AppState, c: Colors, dark: bool) -> El {
+    let Some(detail) = &s.video_detail else {
+        return empty_state(c, "No video selected");
+    };
+    let video_id = detail.video.id;
+    let completed = detail.video.completed;
+    let title = detail.video.title.clone();
+    let kit = Kit::neutral(dark);
+    let (playing, time, duration, rate) = s
+        .player
+        .as_ref()
+        .map(|p| {
+            (
+                p.is_playing(),
+                p.time(),
+                p.duration().filter(|d| *d > 0.0),
+                p.rate(),
+            )
+        })
+        .unwrap_or((false, 0.0, detail.video.duration_sec, 1.0));
+    let muted = s.player.as_ref().map(|p| p.muted()).unwrap_or(false);
+    let volume = s.player.as_ref().map(|p| p.volume()).unwrap_or(1.0);
+    let total = duration.unwrap_or(detail.video.duration_sec.unwrap_or(0.0));
+    let pct = if total > 0.0 {
+        ((time / total) * 100.0).clamp(0.0, 100.0) as i64
+    } else {
+        0
+    };
+
+    let mut left = col()
+        .key("player-left")
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .min_h(0.0)
+        .gap(10.0);
+    left = left.child(
+        row()
+            .gap(8.0)
+            .center_y()
+            .child(button(c, "player-back", "← Back", false, |s| {
+                s.leave_player()
+            }))
+            .child(heading(title, 20.0, c.text))
+            .child(el().grow(1.0))
+            .child(tiny_button(
+                c,
+                "player-complete",
+                if completed {
+                    "Completed ✓"
+                } else {
+                    "Mark completed"
+                },
+                move |s| s.toggle_complete(video_id),
+            )),
+    );
+
+    let mut video_area = el()
+        .key("video-wrap")
+        .w_full()
+        .h(420.0)
+        .radius(10.0)
+        .fill(Color::BLACK);
+    if let Some(player) = &s.player {
+        video_area = video_area.child(
+            el().key("video-surface")
+                .w_full()
+                .h(420.0)
+                .video(player, rune::SurfaceFit::Fit),
+        );
+    } else {
+        video_area = video_area.child(
+            col()
+                .w_full()
+                .h(420.0)
+                .center()
+                .child(text("No video loaded").color(Color::WHITE)),
+        );
+    }
+    if !s.subtitle_text.is_empty() {
+        video_area = video_area.child(
+            col()
+                .key("subtitle-overlay")
+                .absolute(20.0, 320.0)
+                .w(720.0)
+                .center()
+                .padding(8.0)
+                .radius(6.0)
+                .fill(Color::BLACK.alpha(0.62))
+                .child(
+                    text(s.subtitle_text.clone())
+                        .font(TextStyle::new(17.0, 550.0))
+                        .color(Color::WHITE)
+                        .wrap(),
+                ),
+        );
+    }
+    left = left.child(video_area);
+
+    let slider = el()
+        .key("seek")
+        .role("slider")
+        .label("Playback position")
+        .range_value(time, 0.0, total.max(0.001))
+        .a11y_value(format!("{} / {}", format_clock(time), format_clock(total)))
+        .w(360.0)
+        .h(18.0)
+        .radius(9.0)
+        .fill(c.track)
+        .on_set_value(|s: &mut AppState, value, _| s.seek_to(value))
+        .on_drag(|s: &mut AppState, d: &mut rune::Drag, tx: &mut Tx| {
+            let fraction = ((d.x - 8.0) / (360.0 - 16.0)).clamp(0.0, 1.0) as f64;
+            match d.phase {
+                rune::Phase::Down | rune::Phase::Move => {
+                    s.seek_fraction(fraction, false);
+                    tx.instant();
+                }
+                rune::Phase::Up => {
+                    if !d.cancelled() {
+                        s.seek_fraction(fraction, true);
+                    }
+                }
+            }
+        })
+        .child(
+            el().h(18.0)
+                .radius(9.0)
+                .fill(c.accent)
+                .w(((pct as f32 / 100.0) * 360.0).max(2.0)),
+        );
+
+    let controls_primary = row()
+        .key("player-controls")
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(button(
+            c,
+            "play-pause",
+            if playing { "Pause" } else { "Play" },
+            true,
+            |s| s.toggle_play(),
+        ))
+        .child(button(c, "seek-back", "-5s", false, |s| s.seek_by(-5.0)))
+        .child(button(c, "seek-forward", "+5s", false, |s| s.seek_by(5.0)))
+        .child(slider)
+        .child(muted_text(
+            format!(
+                "{} / {}",
+                format_clock(time),
+                if total > 0.0 {
+                    format_clock(total)
+                } else {
+                    "--:--".into()
+                }
+            ),
+            c.muted,
+        ));
+    let controls_secondary = row()
+        .key("player-controls-2")
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(button(c, "speed", format!("{rate}x"), false, |s| {
+            s.cycle_speed()
+        }))
+        .child(button(
+            c,
+            "mute",
+            if muted { "Unmute" } else { "Mute" },
+            false,
+            |s| s.toggle_mute(),
+        ))
+        .child(button(c, "volume-down", "Vol -", false, |s| {
+            s.adjust_volume(-0.1)
+        }))
+        .child(button(c, "volume-up", "Vol +", false, |s| {
+            s.adjust_volume(0.1)
+        }))
+        .child(muted_text(
+            format!("{}%", (volume * 100.0).round() as i32),
+            c.muted,
+        ))
+        .child(button_tx(c, "fullscreen", "Fullscreen", false, |_, tx| {
+            tx.toggle_full_screen()
+        }))
+        .child(button(
+            c,
+            "focus-mode",
+            if s.focus_mode { "Exit Focus" } else { "Focus" },
+            false,
+            |s| s.focus_mode = !s.focus_mode,
+        ));
+    left = left.child(controls_primary).child(controls_secondary);
+
+    if s.focus_mode {
+        return row()
+            .key("player-focus")
+            .w_full()
+            .h_full()
+            .padding(16.0)
+            .fill(c.bg)
+            .child(left);
+    }
+
+    let side = col()
+        .key("player-side")
+        .w(400.0)
+        .h_full()
+        .min_h(0.0)
+        .gap(8.0)
+        .padding(12.0)
+        .radius(10.0)
+        .fill(c.card)
+        .border(1.0, c.border);
+    let side = side.child(
+        row()
+            .gap(6.0)
+            .child(tab_button(
+                c,
+                "tab-notes",
+                "Notes",
+                s.player_tab == PlayerTab::Notes,
+                |s| s.player_tab = PlayerTab::Notes,
+            ))
+            .child(tab_button(
+                c,
+                "tab-resources",
+                "Resources",
+                s.player_tab == PlayerTab::Resources,
+                |s| s.player_tab = PlayerTab::Resources,
+            ))
+            .child(tab_button(
+                c,
+                "tab-info",
+                "Info",
+                s.player_tab == PlayerTab::Info,
+                |s| s.player_tab = PlayerTab::Info,
+            )),
+    );
+    let side_body = match s.player_tab {
+        PlayerTab::Notes => notes_tab(s, c, &kit, time, playing),
+        PlayerTab::Resources => resources_tab(s, c),
+        PlayerTab::Info => info_tab(s, c, detail, time, total),
+    };
+    let side = side.child(
+        el().key("player-side-body")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(side_body),
+    );
+
+    row()
+        .key("player")
+        .w_full()
+        .h_full()
+        .padding(16.0)
+        .gap(14.0)
+        .child(left)
+        .child(side)
+}
+
+fn tab_button(
+    c: Colors,
+    key: &'static str,
+    label: &'static str,
+    active: bool,
+    handler: impl Fn(&mut AppState) + 'static,
+) -> El {
+    button(c, key, label, active, handler)
+}
+
+fn notes_tab(s: &AppState, c: Colors, kit: &Kit, time: f64, _playing: bool) -> El {
+    let mut pane = col()
+        .key("notes-tab")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(8.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
+    let add_label = format!("Add Note at {}", format_clock(time));
+    pane = pane.child(row().gap(6.0).center_y().child(button(
+        c,
+        "add-note",
+        add_label,
+        true,
+        |s| s.new_note(),
+    )));
+
+    let editing =
+        s.note_editing_id.is_some() || s.note_capture_time.is_some() || s.note_edit.focused;
+    if editing {
+        let editor = col()
+            .key("note-editor")
+            .w_full()
+            .gap(6.0)
+            .padding(10.0)
+            .radius(9.0)
+            .fill(c.bg)
+            .border(1.0, c.border);
+        let stamp = s
+            .note_capture_time
+            .map(format_clock)
+            .unwrap_or_else(|| format_clock(time));
+        let toolbar = row()
+            .gap(4.0)
+            .center_y()
+            .child(muted_text(format!("at {stamp}"), c.muted))
+            .child(el().grow(1.0))
+            .child(tiny_button(c, "note-bold", "B", |s| {
+                s.note_edit.toggle_mark(Mark::Bold)
+            }))
+            .child(tiny_button(c, "note-italic", "I", |s| {
+                s.note_edit.toggle_mark(Mark::Italic)
+            }))
+            .child(tiny_button(c, "note-underline", "U", |s| {
+                s.note_edit.toggle_mark(Mark::Underline)
+            }))
+            .child(tiny_button(c, "note-strike", "S", |s| {
+                s.note_edit.toggle_mark(Mark::Strike)
+            }))
+            .child(tiny_button(c, "note-code", "<>", |s| {
+                s.note_edit.toggle_mark(Mark::Code)
+            }))
+            .child(tiny_button(c, "note-bullet", "•", |s| {
+                s.note_edit.toggle_block(Block::Bullet(0))
+            }))
+            .child(tiny_button(c, "note-numbered", "1.", |s| {
+                s.note_edit.toggle_block(Block::Numbered(0))
+            }))
+            .child(tiny_button(c, "note-quote", "Quote", |s| {
+                s.note_edit.toggle_block(Block::Quote)
+            }));
+        let title_input = TextInput::new(&s.note_title)
+            .placeholder("Note title (optional)")
+            .on_edit(|s: &mut AppState| &mut s.note_title)
+            .build(kit);
+        let area = TextArea::new(&s.note_edit)
+            .width(None)
+            .rows(6)
+            .return_inserts_newline(true)
+            .on_edit(|s: &mut AppState| &mut s.note_edit)
+            .build(kit);
+        let editor = editor.child(toolbar).child(title_input).child(area).child(
+            row()
+                .gap(6.0)
+                .child(button(c, "save-note", "Save Note", true, |s| s.save_note()))
+                .child(button(c, "cancel-note", "Cancel", false, |s| {
+                    s.clear_note_editor()
+                })),
+        );
+        pane = pane.child(editor);
+    }
+
+    if s.notes.is_empty() {
+        pane = pane.child(muted_text(
+            "No notes yet. Pause and add a timestamped note while watching.",
+            c.muted,
+        ));
+    } else {
+        pane = pane.child(heading("Notes", 13.0, c.text));
+        for note in &s.notes {
+            let id = note.id;
+            let stamp = note
+                .timestamp_sec
+                .map(format_clock)
+                .unwrap_or_else(|| "--:--".to_string());
+            let title = note
+                .title
+                .clone()
+                .unwrap_or_else(|| "Untitled note".to_string());
+            let body = note.content_text.clone();
+            pane = pane.child(
+                col()
+                    .key(format!("note-{}", id))
+                    .w_full()
+                    .padding(9.0)
+                    .gap(4.0)
+                    .radius(8.0)
+                    .fill(c.bg)
+                    .border(1.0, c.border)
+                    .child(
+                        row()
+                            .gap(6.0)
+                            .center_y()
+                            .child(tiny_button(
+                                c,
+                                format!("note-seek-{}", id),
+                                format!("[{stamp}]"),
+                                move |s| {
+                                    if let Some(t) = s
+                                        .notes
+                                        .iter()
+                                        .find(|n| n.id == id)
+                                        .and_then(|n| n.timestamp_sec)
+                                    {
+                                        s.seek_to(t);
+                                    }
+                                },
+                            ))
+                            .child(text(title).font(TextStyle::new(13.0, 600.0)).color(c.text))
+                            .child(el().grow(1.0))
+                            .child(tiny_button(
+                                c,
+                                format!("note-edit-{}", id),
+                                "Edit",
+                                move |s| s.edit_note(id),
+                            ))
+                            .child(tiny_button(
+                                c,
+                                format!("note-delete-{}", id),
+                                "Delete",
+                                move |s| s.delete_note(id),
+                            )),
+                    )
+                    .child(muted_text(body, c.muted)),
+            );
+        }
+    }
+    pane = pane.child(row().gap(6.0).center_y().child(button(
+        c,
+        "add-bookmark",
+        "Add Bookmark",
+        false,
+        |s| s.add_bookmark_current(),
+    )));
+    if !s.bookmarks.is_empty() {
+        pane = pane.child(heading("Bookmarks", 13.0, c.text));
+        for bookmark in &s.bookmarks {
+            let id = bookmark.id;
+            let stamp = format_clock(bookmark.timestamp_sec);
+            let label = bookmark
+                .label
+                .clone()
+                .unwrap_or_else(|| "Bookmark".to_string());
+            pane = pane.child(
+                row()
+                    .key(format!("bookmark-{}", id))
+                    .gap(6.0)
+                    .center_y()
+                    .child(tiny_button(
+                        c,
+                        format!("bookmark-seek-{}", id),
+                        format!("[{stamp}]"),
+                        move |s| {
+                            if let Some(t) = s
+                                .bookmarks
+                                .iter()
+                                .find(|b| b.id == id)
+                                .map(|b| b.timestamp_sec)
+                            {
+                                s.seek_to(t);
+                            }
+                        },
+                    ))
+                    .child(muted_text(label, c.muted))
+                    .child(el().grow(1.0))
+                    .child(tiny_button(
+                        c,
+                        format!("bookmark-delete-{}", id),
+                        "Delete",
+                        move |s| s.delete_bookmark(id),
+                    )),
+            );
+        }
+    }
+    pane
+}
+
+fn resources_tab(s: &AppState, c: Colors) -> El {
+    let mut pane = col()
+        .key("resources-tab")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(7.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
+    let subs: Vec<&Resource> = s
+        .resources
+        .iter()
+        .filter(|r| r.kind == "subtitle")
+        .collect();
+    if !subs.is_empty() {
+        pane = pane.child(heading("Subtitles", 13.0, c.text));
+        let selected = s.subtitle_track.as_ref().map(|t| t.resource_id);
+        pane = pane.child(button(
+            c,
+            "subtitle-off",
+            if selected.is_none() {
+                "Off (selected)"
+            } else {
+                "Off"
+            },
+            selected.is_none(),
+            |s| s.select_subtitle(None),
+        ));
+        for sub in &subs {
+            let id = sub.id;
+            let label = format!(
+                "{}{}",
+                crate::resources::language_label(sub.language.as_deref()),
+                if sub.is_primary { " · primary" } else { "" }
+            );
+            let active = selected == Some(id);
+            pane = pane.child(button(
+                c,
+                format!("subtitle-{}", id),
+                if active {
+                    format!("{label} (selected)")
+                } else {
+                    label
+                },
+                active,
+                move |s| s.select_subtitle(Some(id)),
+            ));
+        }
+    }
+    let others: Vec<&Resource> = s
+        .resources
+        .iter()
+        .filter(|r| r.kind != "subtitle")
+        .collect();
+    pane = pane.child(heading("Files", 13.0, c.text));
+    if others.is_empty() && subs.is_empty() {
+        pane = pane.child(muted_text(
+            "No side resources were found next to this video.",
+            c.muted,
+        ));
+    }
+    for res in others {
+        let id = res.id;
+        let label = format!("{} ({})", res.display_name, res.kind.to_uppercase());
+        pane = pane.child(
+            row()
+                .key(format!("resource-{}", res.id))
+                .w_full()
+                .gap(6.0)
+                .center_y()
+                .child(muted_text(label, c.text).grow(1.0))
+                .child(if res.in_app_viewable {
+                    button(
+                        c,
+                        format!("resource-preview-{}", res.id),
+                        if res.kind == "pdf" { "View" } else { "Preview" },
+                        false,
+                        move |s| s.open_resource_in_app(id),
+                    )
+                } else {
+                    button_tx(
+                        c,
+                        format!("resource-open-{}", res.id),
+                        "Open with system",
+                        false,
+                        move |s, tx| s.open_resource_external(id, tx),
+                    )
+                })
+                .child(button_tx(
+                    c,
+                    format!("resource-system-{}", res.id),
+                    "System",
+                    false,
+                    move |s, tx| s.open_resource_external(id, tx),
+                )),
+        );
+    }
+    pane
+}
+
+fn info_tab(_s: &AppState, c: Colors, detail: &VideoDetail, time: f64, total: f64) -> El {
+    let mut pane = col()
+        .key("info-tab")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(8.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
+    let duration = if total > 0.0 {
+        format_duration(total)
+    } else {
+        "Unknown".to_string()
+    };
+    let progress = if total > 0.0 {
+        (time / total * 100.0).clamp(0.0, 100.0).round() as i64
+    } else {
+        0
+    };
+    pane = pane
+        .child(muted_text("File", c.muted))
+        .child(label_text(detail.file_path.clone(), c.text))
+        .child(muted_text("Course", c.muted))
+        .child(label_text(detail.course_title.clone(), c.text))
+        .child(muted_text("Chapter", c.muted))
+        .child(label_text(
+            detail
+                .chapter_title
+                .clone()
+                .unwrap_or_else(|| "Uncategorized".into()),
+            c.text,
+        ))
+        .child(muted_text("Duration", c.muted))
+        .child(label_text(duration, c.text))
+        .child(muted_text("Progress", c.muted))
+        .child(label_text(format!("{progress}%"), c.text))
+        .child(muted_text("Completed", c.muted))
+        .child(label_text(
+            if detail.video.completed { "Yes" } else { "No" },
+            c.text,
+        ));
+    pane
+}
+
+// --------------------------------------------------------------------------
+// Statistics
+// --------------------------------------------------------------------------
+
+fn stats_view(s: &AppState, c: Colors, dark: bool) -> El {
+    let kit = Kit::neutral(dark);
+    let mut content = col()
+        .key("stats")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .padding(24.0)
+        .gap(14.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
+    content = content.child(
+        row()
+            .gap(12.0)
+            .center_y()
+            .child(heading("Statistics", 24.0, c.text))
+            .child(el().grow(1.0))
+            .child(top_nav(c, s)),
+    );
+    let tabs = row()
+        .gap(6.0)
+        .child(stats_tab(
+            c,
+            "stats-daily",
+            "Daily",
+            s.stats_granularity == StatsGranularity::Daily,
+            StatsGranularity::Daily,
+        ))
+        .child(stats_tab(
+            c,
+            "stats-weekly",
+            "Weekly",
+            s.stats_granularity == StatsGranularity::Weekly,
+            StatsGranularity::Weekly,
+        ))
+        .child(stats_tab(
+            c,
+            "stats-monthly",
+            "Monthly",
+            s.stats_granularity == StatsGranularity::Monthly,
+            StatsGranularity::Monthly,
+        ))
+        .child(stats_tab(
+            c,
+            "stats-yearly",
+            "Yearly",
+            s.stats_granularity == StatsGranularity::Yearly,
+            StatsGranularity::Yearly,
+        ));
+    content = content.child(tabs);
+
+    let Some(stats) = &s.stats else {
+        return content
+            .child(label_text("No statistics loaded yet.", c.muted))
+            .child(button(c, "stats-refresh", "Load statistics", true, |s| {
+                let g = s.stats_granularity;
+                s.load_stats(g);
+            }));
+    };
+    let comparison = stats
+        .comparison_pct
+        .map(|v| format!("{:+.1}%", v))
+        .unwrap_or_else(|| "—".to_string());
+    content = content.child(
+        row()
+            .key("stats-cards")
+            .gap(10.0)
+            .child(stat_card(
+                c,
+                "Total watch time",
+                format_duration(stats.total_watch_sec),
+            ))
+            .child(stat_card(
+                c,
+                "This week",
+                format_duration(stats.this_week_sec),
+            ))
+            .child(stat_card(
+                c,
+                "This month",
+                format_duration(stats.this_month_sec),
+            ))
+            .child(stat_card(
+                c,
+                "Streak",
+                format!(
+                    "{} day{}",
+                    stats.current_streak_days,
+                    if stats.current_streak_days == 1 {
+                        ""
+                    } else {
+                        "s"
+                    }
+                ),
+            ))
+            .child(stat_card(c, "Compared to previous", comparison)),
+    );
+
+    let labels: Vec<String> = stats.series.iter().map(|p| p.date_key.clone()).collect();
+    let values: Vec<f32> = stats.series.iter().map(|p| p.seconds as f32).collect();
+    if !values.is_empty() {
+        content = content.child(
+            col()
+                .key("stats-series-card")
+                .w_full()
+                .padding(14.0)
+                .radius(10.0)
+                .fill(c.card)
+                .border(1.0, c.border)
+                .gap(8.0)
+                .child(heading(
+                    format!(
+                        "Watch time — {}",
+                        capitalize(&format!("{:?}", s.stats_granularity).to_lowercase())
+                    ),
+                    14.0,
+                    c.text,
+                ))
+                .child(
+                    LineChart::new("stats-series")
+                        .label("Watch time")
+                        .labels(labels)
+                        .series("Watch time", values)
+                        .height(190.0)
+                        .format(|v| format_duration(v as f64))
+                        .build(&kit),
+                ),
+        );
+    }
+    if !stats.by_course.is_empty() {
+        let bars: Vec<(String, f32)> = stats
+            .by_course
+            .iter()
+            .map(|b| (b.title.clone(), b.seconds as f32))
+            .collect();
+        content = content.child(
+            col()
+                .key("stats-courses-card")
+                .w_full()
+                .padding(14.0)
+                .radius(10.0)
+                .fill(c.card)
+                .border(1.0, c.border)
+                .gap(8.0)
+                .child(heading("Time by course", 14.0, c.text))
+                .child(
+                    BarChart::new("stats-by-course")
+                        .label("Time by course")
+                        .bars(bars)
+                        .horizontal()
+                        .format(|v| format_duration(v as f64))
+                        .build(&kit),
+                ),
+        );
+    }
+    if !stats.course_progress.is_empty() {
+        let bars: Vec<(String, f32)> = stats
+            .course_progress
+            .iter()
+            .map(|c| (c.title.clone(), c.progress_pct as f32))
+            .collect();
+        content = content.child(
+            col()
+                .key("stats-progress-card")
+                .w_full()
+                .padding(14.0)
+                .radius(10.0)
+                .fill(c.card)
+                .border(1.0, c.border)
+                .gap(8.0)
+                .child(heading("Course completion", 14.0, c.text))
+                .child(
+                    BarChart::new("stats-progress")
+                        .label("Course completion")
+                        .bars(bars)
+                        .horizontal()
+                        .format(|v| format!("{:.0}%", v))
+                        .build(&kit),
+                ),
+        );
+    }
+    content
+}
+
+fn stats_tab(
+    c: Colors,
+    key: &'static str,
+    label: &'static str,
+    active: bool,
+    granularity: StatsGranularity,
+) -> El {
+    button(c, key, label, active, move |s| s.load_stats(granularity))
+}
+
+// --------------------------------------------------------------------------
+// Settings
+// --------------------------------------------------------------------------
+
+fn settings_view(s: &AppState, c: Colors) -> El {
+    let mut content = col()
+        .key("settings")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .padding(24.0)
+        .gap(14.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
+    content = content.child(
+        row()
+            .gap(12.0)
+            .center_y()
+            .child(heading("Settings", 24.0, c.text))
+            .child(el().grow(1.0))
+            .child(top_nav(c, s)),
+    );
+
+    content = content.child(
+        section(c, "Appearance")
+            .child(muted_text(
+                "UI language: English. Choose a color theme.",
+                c.muted,
+            ))
+            .child(
+                row()
+                    .gap(6.0)
+                    .child(button(
+                        c,
+                        "theme-dark",
+                        "Dark",
+                        s.settings.theme == "dark",
+                        |s| s.set_theme("dark"),
+                    ))
+                    .child(button(
+                        c,
+                        "theme-light",
+                        "Light",
+                        s.settings.theme == "light",
+                        |s| s.set_theme("light"),
+                    ))
+                    .child(button(
+                        c,
+                        "theme-system",
+                        "System",
+                        s.settings.theme == "system",
+                        |s| s.set_theme("system"),
+                    )),
+            ),
+    );
+
+    content = content.child(
+        section(c, "Database")
+            .child(muted_text("Database path (read-only)", c.muted))
+            .child(label_text(s.settings.db_path.clone(), c.text))
+            .child(
+                row()
+                    .gap(6.0)
+                    .child(button_tx(
+                        c,
+                        "backup-db",
+                        "Backup Database",
+                        true,
+                        |_, tx| {
+                            let options = FileDialogOptions {
+                                title: "Backup database".to_string(),
+                                file_name: Some("co-learn-backup.db".to_string()),
+                                ..Default::default()
+                            }
+                            .filter("SQLite database", &["db", "sqlite"]);
+                            tx.save_file(options, |s: &mut AppState, result, _| match result {
+                                Ok(Some(path)) => s.backup_to(path),
+                                Ok(None) => {}
+                                Err(e) => s.toast_error(e.to_string()),
+                            });
+                        },
+                    ))
+                    .child(button_tx(
+                        c,
+                        "restore-db",
+                        "Restore Database",
+                        false,
+                        |_, tx| {
+                            let options = FileDialogOptions {
+                                title: "Restore database".to_string(),
+                                ..Default::default()
+                            }
+                            .filter("SQLite database", &["db", "sqlite"]);
+                            tx.open_file(options, |s: &mut AppState, result, _| match result {
+                                Ok(Some(path)) => s.restore_from(path),
+                                Ok(None) => {}
+                                Err(e) => s.toast_error(e.to_string()),
+                            });
+                        },
+                    )),
+            )
+            .child(muted_text(
+                "Backups use the SQLite online backup API. Restoring asks you to restart.",
+                c.muted,
+            )),
+    );
+
+    let mut shortcuts_section = section(c, "Keyboard shortcuts");
+    let shortcut_map = s
+        .settings
+        .shortcuts
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    for action in crate::service::SHORTCUT_ACTIONS {
+        let action = *action;
+        let combo = shortcut_map
+            .get(action)
+            .and_then(|v| v.as_str())
+            .unwrap_or("?")
+            .to_string();
+        let label = action.replace('_', " ");
+        let capturing = s.shortcut_capture.as_deref() == Some(action);
+        let mut row = row()
+            .key(format!("shortcut-row-{action}"))
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(label_text(
+                format!("{}: {}", capitalize(&label), combo),
+                c.text,
+            ))
+            .child(el().grow(1.0));
+        if capturing {
+            row = row
+                .child(muted_text("Press a key combination...", c.accent))
+                .child(tiny_button(
+                    c,
+                    format!("shortcut-cancel-{action}"),
+                    "Cancel",
+                    |s| s.cancel_shortcut_capture(),
+                ));
+        } else {
+            row = row.child(tiny_button(
+                c,
+                format!("shortcut-rebind-{action}"),
+                "Rebind",
+                move |s| s.start_shortcut_capture(action),
+            ));
+        }
+        shortcuts_section = shortcuts_section.child(row);
+    }
+    content = content.child(
+        shortcuts_section
+            .child(button(
+                c,
+                "reset-shortcuts",
+                "Reset to defaults",
+                false,
+                |s| s.reset_shortcuts(),
+            ))
+            .child(muted_text(
+                "Player shortcuts only fire when an input or editor does not have focus. Conflicting keys are rejected.",
+                c.muted,
+            )),
+    );
+
+    content = content.child(
+        section(c, "Local data")
+            .child(muted_text(
+                "Clear the converted subtitle cache used by the player.",
+                c.muted,
+            ))
+            .child(button(
+                c,
+                "clear-cache",
+                "Clear Subtitle Cache",
+                false,
+                |s| s.modal = Some(Modal::ClearSubtitleCache),
+            ))
+            .child(muted_text(
+                "Close confirmation is always enabled in this version.",
+                c.muted,
+            )),
+    );
+
+    content = content.child(
+        section(c, "About")
+            .child(label_text(format!("Co Learn {}", s.settings.app_version), c.text))
+            .child(muted_text(
+                "Offline course companion. Bundled fonts: Inter and Vazirmatn. PDF rendering uses PDFium when available.",
+                c.muted,
+            )),
+    );
+    content
+}
+
+fn kind_short(kind: &str) -> &'static str {
+    match kind {
+        "subtitle" => "SUB",
+        "pdf" => "PDF",
+        "markdown" => "MD",
+        "txt" => "TXT",
+        "pptx" => "PPT",
+        _ => "FILE",
+    }
+}
+
+fn capitalize(value: &str) -> String {
+    let mut chars = value.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
+fn section(c: Colors, title: &'static str) -> El {
+    col()
+        .key(format!(
+            "settings-{}",
+            title.to_lowercase().replace(' ', "-")
+        ))
+        .w_full()
+        .padding(16.0)
+        .gap(8.0)
+        .radius(10.0)
+        .fill(c.card)
+        .border(1.0, c.border)
+        .child(heading(title, 15.0, c.text))
+}
+
+// --------------------------------------------------------------------------
+// Modals
+// --------------------------------------------------------------------------
+
+fn modal_view(s: &AppState, c: Colors, dark: bool, modal: &Modal) -> El {
+    let _ = s;
+    let sheet = match modal {
+        Modal::ScanPreview {
+            preview, is_update, ..
+        } => {
+            let action = if *is_update {
+                "Apply Update"
+            } else {
+                "Add Course"
+            };
+            let counts = match &preview.diff {
+                Some(diff) => format!(
+                    "{} added, {} removed (videos: +{} / -{}, chapters: +{} / -{}, resources: +{} / -{})",
+                    diff.added,
+                    diff.removed,
+                    diff.added_videos,
+                    diff.removed_videos,
+                    diff.added_chapters,
+                    diff.removed_chapters,
+                    diff.added_resources,
+                    diff.removed_resources
+                ),
+                None => format!(
+                    "{} chapters · {} videos · {} resources · {} unknown duration{}",
+                    preview.chapter_count,
+                    preview.video_count,
+                    preview.resource_count,
+                    preview.unknown_duration_count,
+                    if preview.unknown_duration_count == 1 {
+                        ""
+                    } else {
+                        "s"
+                    }
+                ),
+            };
+            let mut body = col().key("scan-body").w_full().gap(8.0);
+            body = body
+                .child(heading(preview.title.clone(), 17.0, c.text))
+                .child(label_text(preview.root_path.clone(), c.muted))
+                .child(label_text(counts, c.text));
+            for chapter in &preview.chapters {
+                body = body.child(muted_text(
+                    format!(
+                        "{} — {} video{}",
+                        chapter.title,
+                        chapter.videos.len(),
+                        if chapter.videos.len() == 1 { "" } else { "s" }
+                    ),
+                    c.muted,
+                ));
+            }
+            if !preview.warnings.is_empty() {
+                body = body.child(heading("Warnings", 13.0, c.danger));
+                for warning in preview.warnings.iter().take(8) {
+                    body = body.child(muted_text(format!("• {warning}"), c.danger));
+                }
+            }
+            sheet_with_actions(
+                c,
+                "Scan Preview",
+                body,
+                row()
+                    .gap(8.0)
+                    .child(button(c, "scan-cancel", "Cancel", false, |s| {
+                        s.modal = None
+                    }))
+                    .child(button(c, "scan-confirm", action, true, |s| {
+                        s.confirm_scan_modal()
+                    })),
+            )
+        }
+        Modal::RemoveCourse { course_id, title } => {
+            let id = *course_id;
+            let body = label_text(
+                format!(
+                    "Remove \"{title}\" from the library? Course files on disk are not touched. Progress, notes, bookmarks, and statistics for this course will be deleted."
+                ),
+                c.text,
+            );
+            sheet_with_actions(
+                c,
+                "Remove Course",
+                body,
+                row()
+                    .gap(8.0)
+                    .child(button(c, "remove-cancel", "Cancel", false, |s| {
+                        s.modal = None
+                    }))
+                    .child(button(c, "remove-confirm", "Remove", true, move |s| {
+                        s.remove_course(id);
+                    })),
+            )
+        }
+        Modal::ClearSubtitleCache => sheet_with_actions(
+            c,
+            "Clear Subtitle Cache",
+            label_text(
+                "Delete all cached subtitle conversions? They will be recreated when needed.",
+                c.text,
+            ),
+            row()
+                .gap(8.0)
+                .child(button(c, "cache-cancel", "Cancel", false, |s| {
+                    s.modal = None
+                }))
+                .child(button(c, "cache-confirm", "Clear Cache", true, |s| {
+                    s.clear_subtitle_cache();
+                    s.modal = None;
+                })),
+        ),
+        Modal::ConfirmClose => {
+            let playing = s.player.as_ref().map(|p| p.is_playing()).unwrap_or(false);
+            let message = if playing {
+                "A video is playing. Close Co Learn? Your progress will be saved."
+            } else {
+                "Close Co Learn?"
+            };
+            sheet_with_actions(
+                c,
+                "Close Co Learn",
+                label_text(message, c.text),
+                row()
+                    .gap(8.0)
+                    .child(button(c, "close-cancel", "Cancel", false, |s| {
+                        s.modal = None
+                    }))
+                    .child(button_tx(c, "close-confirm", "Close", true, |s, tx| {
+                        s.confirm_close(tx)
+                    })),
+            )
+        }
+        Modal::RestartPrompt => sheet_with_actions(
+            c,
+            "Restart Required",
+            label_text(
+                "The database restore is staged. Restart Co Learn to use the restored data.",
+                c.text,
+            ),
+            row()
+                .gap(8.0)
+                .child(button(c, "restart-later", "Later", false, |s| {
+                    s.modal = None
+                }))
+                .child(button(c, "restart-now", "Restart Now", true, |_| {
+                    let _ = crate::service::restart_process();
+                })),
+        ),
+        Modal::ResourcePreview(preview) => resource_preview_modal(c, dark, preview),
+    };
+    el().key("modal-scrim")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .fill(c.overlay)
+        .center()
+        .child(sheet)
+}
+
+fn sheet_with_actions(c: Colors, title: &str, body: El, actions: El) -> El {
+    col()
+        .key("modal-sheet")
+        .w(620.0)
+        .max_h(620.0)
+        .padding(20.0)
+        .gap(12.0)
+        .radius(12.0)
+        .fill(c.card)
+        .border(1.0, c.border)
+        .role("dialog")
+        .label(title.to_string())
+        .modal(true, |s: &mut AppState| s.modal = None)
+        .child(heading(title.to_string(), 18.0, c.text))
+        .child(
+            el().key("modal-body")
+                .w_full()
+                .min_h(0.0)
+                .grow(1.0)
+                .child(body),
+        )
+        .child(actions)
+}
+
+fn resource_preview_modal(c: Colors, dark: bool, preview: &ResourcePreviewState) -> El {
+    let kit = Kit::neutral(dark);
+    let resource_id = preview.resource_id;
+    match &preview.kind {
+        PreviewKind::Markdown { text, truncated } => {
+            let mut body = col()
+                .key("resource-md")
+                .w_full()
+                .gap(8.0)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                });
+            if *truncated {
+                body = body.child(muted_text(
+                    "This file is large and was truncated to 5 MiB.",
+                    c.danger,
+                ));
+            }
+            body = body.child(Markdown::new(text).build(&kit));
+            sheet_with_actions(
+                c,
+                &preview.title,
+                body,
+                row()
+                    .gap(8.0)
+                    .child(button(c, "preview-close", "Close", false, |s| {
+                        s.modal = None
+                    })),
+            )
+        }
+        PreviewKind::Text {
+            text: content,
+            truncated,
+        } => {
+            let mut body = col()
+                .key("resource-txt")
+                .w_full()
+                .gap(8.0)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                });
+            if *truncated {
+                body = body.child(muted_text(
+                    "This file is large and was truncated to 5 MiB.",
+                    c.danger,
+                ));
+            }
+            body = body.child(
+                text(content.clone())
+                    .font(TextStyle::new(13.0, 400.0))
+                    .color(c.text)
+                    .wrap(),
+            );
+            sheet_with_actions(
+                c,
+                &preview.title,
+                body,
+                row()
+                    .gap(8.0)
+                    .child(button(c, "preview-close", "Close", false, |s| {
+                        s.modal = None
+                    })),
+            )
+        }
+        PreviewKind::Pdf {
+            document,
+            page,
+            error,
+            image,
+            ..
+        } => {
+            let mut body = col().key("resource-pdf").w_full().gap(8.0);
+            body = body.child(muted_text(
+                format!("Page {} of {}", page + 1, document.page_count.max(1)),
+                c.muted,
+            ));
+            if let Some(err) = error {
+                body = body.child(label_text(err.clone(), c.danger));
+            }
+            if let Some(img) = image {
+                body = body.child(
+                    el().w_full().max_h(440.0).child(
+                        el().key("pdf-page")
+                            .w_full()
+                            .h(440.0)
+                            .clip_rounded(6.0)
+                            .pixels_fit(img.pixels(), rune::SurfaceFit::Fit),
+                    ),
+                );
+            }
+            sheet_with_actions(
+                c,
+                &preview.title,
+                body,
+                row()
+                    .gap(8.0)
+                    .child(button(c, "pdf-prev", "Previous", false, |s| {
+                        s.pdf_page_delta(-1)
+                    }))
+                    .child(button(c, "pdf-next", "Next", false, |s| {
+                        s.pdf_page_delta(1)
+                    }))
+                    .child(button(c, "pdf-zoom-out", "Zoom -", false, |s| {
+                        s.pdf_zoom(-0.25)
+                    }))
+                    .child(button(c, "pdf-zoom-in", "Zoom +", false, |s| {
+                        s.pdf_zoom(0.25)
+                    }))
+                    .child(button_tx(
+                        c,
+                        "pdf-open-system",
+                        "Open with system",
+                        false,
+                        move |s, tx| s.open_resource_external(resource_id, tx),
+                    ))
+                    .child(button(c, "preview-close", "Close", false, |s| {
+                        s.modal = None
+                    })),
+            )
+        }
+    }
+}
+
+#[allow(dead_code)]
+fn _keep_imports() {
+    let _ = format_date_english("2026-12-18");
+    let _ = PathBuf::new();
+}

@@ -1,0 +1,105 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            formats: "deb,appimage"
+            artifact_glob: |
+              dist/*.deb
+              dist/*.AppImage
+              dist/*.bundle.json
+          - os: windows-latest
+            formats: "win-setup,msix"
+            artifact_glob: |
+              dist/*.msix
+              dist/*.exe
+              dist/*.bundle.json
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libxkbcommon0 libwayland-client0 libxkbcommon-x11-0 \
+            mesa-vulkan-drivers libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 \
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
+            appimagetool
+          curl -sSL -o /tmp/pdfium.tgz https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8206/pdfium-linux-x64.tgz
+          tar -xzf /tmp/pdfium.tgz -C /tmp
+          mkdir -p assets/pdfium/linux-x64
+          cp /tmp/lib/libpdfium.so assets/pdfium/linux-x64/
+
+      - name: Stage PDFium (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8206/pdfium-win-x64.tgz" -OutFile pdfium.tgz
+          New-Item -ItemType Directory -Force -Path pdfium | Out-Null
+          tar -xzf pdfium.tgz -C pdfium
+          New-Item -ItemType Directory -Force -Path assets/pdfium/windows-x64 | Out-Null
+          Copy-Item pdfium/bin/pdfium.dll assets/pdfium/windows-x64/
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Install rune CLI (pinned revision)
+        shell: bash
+        run: cargo install --git https://github.com/anomalyco/rune --rev ebedb253f7053833a1dc6d0c00513977654bf944 rune-cli
+
+      - name: Check Rune pins
+        run: rune check
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Bundle (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist
+          rune bundle --format deb --output-dir dist
+          rune bundle --format appimage --output-dir dist
+
+      - name: Bundle (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          mkdir dist
+          rune bundle --format win-setup --output-dir dist
+          rune bundle --format msix --output-dir dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: co-learn-${{ runner.os }}
+          path: ${{ matrix.artifact_glob }}
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.artifact_glob }}

@@ -1,0 +1,68 @@
+#![forbid(unsafe_code)]
+
+use co_learn::app::Screen;
+use co_learn::app::{AppState, on_close, on_close_request, on_key, poll, setup};
+use co_learn::ui::view;
+use rune::{App, AppSpec, Titlebar};
+
+fn scene_library(s: &mut AppState) {
+    s.navigate(Screen::Library);
+}
+
+fn scene_course(s: &mut AppState) {
+    if let Some(course) = s.library.first() {
+        let id = course.id;
+        s.navigate(Screen::Course(id));
+    }
+}
+
+fn scene_player(s: &mut AppState) {
+    if let Some(course) = s.library.first() {
+        let id = course.id;
+        s.navigate(Screen::Course(id));
+        let video_id = s.course.as_ref().and_then(|c| {
+            c.chapters
+                .iter()
+                .flat_map(|ch| &ch.videos)
+                .next()
+                .map(|v| v.id)
+        });
+        if let Some(video_id) = video_id {
+            s.open_video(video_id);
+        }
+    }
+}
+
+fn scene_stats(s: &mut AppState) {
+    s.navigate(Screen::Stats);
+}
+
+fn scene_settings(s: &mut AppState) {
+    s.navigate(Screen::Settings);
+}
+
+fn main() {
+    let spec = AppSpec::<AppState> {
+        scenes: &[
+            ("library", scene_library),
+            ("course", scene_course),
+            ("player", scene_player),
+            ("stats", scene_stats),
+            ("settings", scene_settings),
+        ],
+        fonts: &[
+            include_bytes!("../assets/fonts/Inter.ttf"),
+            include_bytes!("../assets/fonts/Vazirmatn.ttf"),
+        ],
+        families: ("Inter, Vazirmatn", "ui-monospace"),
+        setup: Some(setup),
+        poll: Some(poll),
+        on_key: Some(on_key),
+        ..AppSpec::new("Co Learn", (1280.0, 800.0), co_learn::app::init, view)
+    };
+    App::new(spec)
+        .titlebar(Titlebar::new(44.0))
+        .on_close_request(on_close_request)
+        .on_close(on_close)
+        .run();
+}

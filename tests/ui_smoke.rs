@@ -1,0 +1,218 @@
+use co_learn::app::{AppState, Modal, PlayerTab, PreviewKind, Screen, open_with_paths, setup};
+use co_learn::service::AppPaths;
+use rune::{Env, Runtime, TextEdit};
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+
+fn touch(path: &Path, content: &[u8]) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(path, content).unwrap();
+}
+
+fn new_state(dir: &Path) -> AppState {
+    let paths = AppPaths::new(dir.join("data"), dir.join("cache"), dir.join("logs"));
+    let mut state = open_with_paths(paths);
+    setup(&mut state, Arc::new(|| {}));
+    state
+}
+
+fn minimal_pdf() -> Vec<u8> {
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R >>".to_string(),
+        "<< /Length 28 >>\nstream\n1 0 0 RG 10 10 m 190 90 l S\nendstream".to_string(),
+    ];
+    let mut pdf = String::from("%PDF-1.4\n");
+    let mut offsets = Vec::new();
+    for (i, obj) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.push_str(&format!("{} 0 obj\n{}\nendobj\n", i + 1, obj));
+    }
+    let xref_offset = pdf.len();
+    pdf.push_str(&format!("xref\n0 {}\n", objects.len() + 1));
+    pdf.push_str("0000000000 65535 f \n");
+    for offset in &offsets {
+        pdf.push_str(&format!("{offset:010} 00000 n \n"));
+    }
+    pdf.push_str(&format!(
+        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n",
+        objects.len() + 1,
+        xref_offset
+    ));
+    pdf.into_bytes()
+}
+
+#[test]
+fn headless_ui_course_and_library_flow() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Course");
+    touch(&root.join("Chapter 1/01 - Intro.mp4"), b"not a real video");
+    touch(
+        &root.join("Chapter 1/01 - Intro.srt"),
+        b"1\n00:00:01,000 --> 00:00:03,000\nHello\n",
+    );
+
+    let mut state = new_state(dir.path());
+    state.start_add_course(root);
+    assert!(
+        matches!(state.modal, Some(Modal::ScanPreview { .. })),
+        "scan preview modal opens"
+    );
+    state.confirm_scan_modal();
+    let course_id = match state.screen {
+        Screen::Course(id) => id,
+        other => panic!("confirming scan should open the course, got {other:?}"),
+    };
+    assert_eq!(state.library.len(), 1);
+
+    let mut rt = Runtime::new(
+        state,
+        co_learn::ui::view,
+        (1280.0, 800.0),
+        Env {
+            system_dark: true,
+            scale: 1.0,
+        },
+    );
+    rt.frame(0.0);
+    assert!(rt.find("course-update").is_some(), "course header renders");
+    assert!(rt.find("course-open-folder").is_some());
+    assert!(rt.find("chapter-toggle-").is_none());
+    // Navigate back to the library.
+    rt.update(|s, _| s.navigate(Screen::Library));
+    rt.frame(1.0 / 60.0);
+    assert!(
+        rt.find("add-course").is_some(),
+        "library renders Add Course"
+    );
+    assert!(
+        rt.find(&format!("course-open-{course_id}")).is_some(),
+        "course card action renders"
+    );
+}
+
+#[test]
+fn headless_ui_player_notes_and_subtitles() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Course");
+    touch(&root.join("Ch/01.mp4"), b"not a real video");
+    touch(
+        &root.join("Ch/01.srt"),
+        b"1\n00:00:01,000 --> 00:00:05,000\nHello\n",
+    );
+
+    let mut state = new_state(dir.path());
+    state.start_add_course(root);
+    state.confirm_scan_modal();
+    let course = state.course.clone().unwrap();
+    let video = course.chapters[0].videos[0].clone();
+    state.open_video(video.id);
+    assert_eq!(state.screen, Screen::Player(video.id));
+    assert!(state.player.is_some());
+    assert_eq!(state.player_tab, PlayerTab::Notes);
+    let track = state
+        .subtitle_track
+        .as_ref()
+        .expect("primary subtitle loads");
+    assert_eq!(track.cues.len(), 1);
+    assert_eq!(track.cues[0].text, "Hello");
+
+    let mut rt = Runtime::new(
+        state,
+        co_learn::ui::view,
+        (1280.0, 800.0),
+        Env {
+            system_dark: true,
+            scale: 1.0,
+        },
+    );
+    rt.frame(0.0);
+    assert!(rt.find("play-pause").is_some());
+    assert!(rt.find("video-surface").is_some());
+    assert!(rt.find("add-note").is_some());
+    assert!(rt.find("seek-back").is_some());
+
+    rt.update(|s, _| s.new_note());
+    rt.frame(1.0 / 60.0);
+    assert!(
+        rt.find("note-editor").is_some(),
+        "note editor opens after Add Note"
+    );
+    assert!(rt.find("note-bold").is_some());
+    rt.update(|s, _| {
+        s.note_edit = TextEdit::new("Hello note");
+        s.save_note();
+    });
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.notes.len(), 1);
+    assert!(
+        rt.find("note-editor").is_none(),
+        "manual save closes the editor"
+    );
+    let note_id = rt.state.notes[0].id;
+    assert!(
+        rt.find(&format!("note-{note_id}")).is_some(),
+        "saved note is listed"
+    );
+}
+
+#[test]
+fn headless_ui_pdf_modal_and_settings_stats() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Course");
+    touch(&root.join("Ch/01.mp4"), b"not a real video");
+    touch(&root.join("Ch/01.pdf"), &minimal_pdf());
+
+    let mut state = new_state(dir.path());
+    state.start_add_course(root);
+    state.confirm_scan_modal();
+    let course = state.course.clone().unwrap();
+    let video = course.chapters[0].videos[0].clone();
+    state.open_video(video.id);
+    let pdf = state
+        .resources
+        .iter()
+        .find(|r| r.kind == "pdf")
+        .unwrap()
+        .clone();
+    state.open_resource_in_app(pdf.id);
+    match state.modal.as_ref() {
+        Some(Modal::ResourcePreview(preview)) => match &preview.kind {
+            PreviewKind::Pdf { image, error, .. } => {
+                assert!(error.is_none(), "PDF page rendered: {error:?}");
+                assert!(image.is_some(), "PDF page image is available");
+            }
+            other => panic!("expected PDF preview, got {other:?}"),
+        },
+        other => panic!("expected resource modal, got {other:?}"),
+    }
+
+    let mut rt = Runtime::new(
+        state,
+        co_learn::ui::view,
+        (1280.0, 800.0),
+        Env {
+            system_dark: false,
+            scale: 1.0,
+        },
+    );
+    rt.frame(0.0);
+    assert!(rt.find("pdf-page").is_some());
+    assert!(rt.find("pdf-next").is_some());
+    rt.update(|s, _| {
+        s.modal = None;
+        s.navigate(Screen::Settings);
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.find("theme-dark").is_some());
+    assert!(rt.find("backup-db").is_some());
+    assert!(rt.find("shortcut-rebind-play_pause").is_some());
+    rt.update(|s, _| s.navigate(Screen::Stats));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.find("stats-weekly").is_some());
+    assert!(rt.find("stats-daily").is_some());
+}

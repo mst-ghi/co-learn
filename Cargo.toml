@@ -1,0 +1,39 @@
+[package]
+name = "co-learn"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Offline desktop video course companion"
+default-run = "co-learn"
+
+[lib]
+name = "co_learn"
+path = "src/lib.rs"
+
+[[bin]]
+name = "co-learn"
+path = "src/main.rs"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "ebedb253f7053833a1dc6d0c00513977654bf944", features = ["native-file-dialog"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "ebedb253f7053833a1dc6d0c00513977654bf944", default-features = false, features = ["markdown", "chart"] }
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+unicode-normalization = "0.1"
+encoding_rs = "0.8"
+chardetng = "0.1"
+sha2 = "0.10"
+ammonia = "4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "thread_safe"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2

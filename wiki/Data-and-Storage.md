@@ -207,7 +207,7 @@ Default shortcuts:
 - **Delta accounting:** only finite, positive, playing-time deltas count; each call is clamped to at most 15 seconds. The UI computes delta as wall time × playback rate only while actually playing and ignores discontinuities larger than 2 seconds (seek jumps).
 - **Position:** clamped to `[0, duration]` when duration is known.
 - **Watched time:** `watched_sec` increases by the accepted delta and is clamped to duration. It is a safe upper bound on media consumed.
-- **Auto-completion:** when a known duration exists, crossing the 90% threshold (`0.9 × duration`) from below sets `completed = true` and `completed_at`. Auto-tracking never un-completes. Manual `set_video_completed(true/false)` sets/clears completion explicitly; a manual un-complete is not overridden by automatic logic until manually re-completed.
+- **Auto-completion:** when a known duration exists, crossing the 90% threshold (`0.9 × duration`) from below sets `completed = true` and `completed_at`. When the player reaches `PlayerState::Ended`, `poll` calls `set_video_completed(true)` (if not already complete) and shows the same-season Up next countdown. Auto-tracking never un-completes. Manual `set_video_completed(true/false)` sets/clears completion explicitly.
 - **Duration discovery:** `report_video_duration` stores duration only when previously unknown, then recomputes chapter duration (`SUM(duration_sec)` of known videos) and completion opportunities.
 - **Timestamps:** first/last watched timestamps and `last_position_sec` update with progress events.
 - **Sessions:**

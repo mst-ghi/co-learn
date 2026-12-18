@@ -19,7 +19,7 @@
 
 - **Zero setup importing.** Add any course folder; direct subfolders become chapters, videos and same-name resources are discovered automatically, and an optional `course.json` adds titles, ordering, and covers.
 - **Native, fast, offline.** Built in Rust with the [Rune](https://github.com/anomalyco/rune) UI framework — no webview, no Electron, no server, no CDN. Fonts, logo, default banner, and PDFium are bundled.
-- **A player that stays out of the way.** Full-bleed video with overlay controls, auto-play/resume, focus mode, playback speed, and a slide-in drawer for notes, resources, and file info.
+- **A player that stays out of the way.** Full-bleed video with overlay controls, auto-play/resume, focus mode, playback speed, and a slide-in drawer for notes, resources, and file info. Finished videos auto-complete and show tick marks; when another video exists in the same season, a 10-second Up next countdown appears with a **Play now** shortcut.
 - **Subtitle support that handles real files.** Automatic `.srt` / `.ass` → `.vtt` conversion in pure Rust, encoding detection with Persian/Arabic support (`windows-1256` preference), RTL-aware overlay, language-tagged tracks, and primary-track selection.
 - **Study tools that stick.** Rich timestamped notes with autosave and sanitized storage, bookmarks, per-video Markdown/TXT/PDF previews, and Markdown/JSON note export.
 - **Understanding your habits.** Daily, weekly, monthly, and yearly watch-time charts, streaks, course time, and completion progress — computed from locally recorded watch sessions.

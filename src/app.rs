@@ -5,10 +5,42 @@ use crate::format::{now_utc, today_local_date_key};
 use crate::models::*;
 use crate::resources::active_cues;
 use crate::service::{AppPaths, AppService};
-use rune::{CloseResponse, Image, ImageCache, Key, KeyEvent, Player, TextEdit, Tx, WakeKey, Waker};
+use rune::{
+    CloseResponse, Image, ImageCache, Key, KeyEvent, Player, PlayerState, TextEdit, Tx, WakeKey,
+    Waker,
+};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Instant;
+
+pub const NEXT_VIDEO_COUNTDOWN_SECS: u64 = 10;
+
+#[derive(Debug, Clone)]
+pub struct NextVideo {
+    pub id: i64,
+    pub title: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct UpNext {
+    pub video_id: i64,
+    pub title: String,
+    pub seconds_left: u32,
+    pub deadline: Instant,
+}
+
+fn next_video_in_season(course: &CourseDetail, detail: &VideoDetail) -> Option<NextVideo> {
+    let chapter_id = detail.chapter_id?;
+    let chapter = course.chapters.iter().find(|c| c.id == chapter_id)?;
+    let index = chapter
+        .videos
+        .iter()
+        .position(|v| v.id == detail.video.id)?;
+    chapter.videos.get(index + 1).map(|video| NextVideo {
+        id: video.id,
+        title: video.title.clone(),
+    })
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Screen {
@@ -106,6 +138,9 @@ pub struct AppState {
     pub video_detail: Option<VideoDetail>,
     pub player: Option<Player>,
     pub player_video_id: Option<i64>,
+    pub next_video: Option<NextVideo>,
+    pub up_next: Option<UpNext>,
+    pub ended_for_video: Option<i64>,
     pub resources: Vec<Resource>,
     pub notes: Vec<Note>,
     pub bookmarks: Vec<Bookmark>,
@@ -227,6 +262,9 @@ pub fn open_with_paths(paths: AppPaths) -> AppState {
         video_detail: None,
         player: None,
         player_video_id: None,
+        next_video: None,
+        up_next: None,
+        ended_for_video: None,
         resources: Vec::new(),
         notes: Vec::new(),
         bookmarks: Vec::new(),
@@ -396,6 +434,9 @@ impl AppState {
         self.player = None;
         self.player_video_id = None;
         self.video_detail = None;
+        self.next_video = None;
+        self.up_next = None;
+        self.ended_for_video = None;
         self.subtitle_track = None;
         self.subtitle_text.clear();
         self.player_drawer_open = false;
@@ -550,6 +591,9 @@ impl AppState {
         if self.player.is_some() {
             self.save_progress_now();
         }
+        self.up_next = None;
+        self.next_video = None;
+        self.ended_for_video = None;
         let Some(service) = &self.service else { return };
         let detail = match service.get_video(video_id) {
             Ok(detail) => detail,
@@ -565,6 +609,10 @@ impl AppState {
         } else {
             position
         };
+        let next_video = service
+            .get_course(detail.course_id)
+            .ok()
+            .and_then(|course| next_video_in_season(&course, &detail));
         let player = Player::file(detail.file_path.clone());
         if let Some(waker) = self.waker.clone() {
             player.set_waker(waker);
@@ -603,6 +651,8 @@ impl AppState {
         self.last_display_second = start_at.floor() as i64;
         self.player_video_id = Some(video_id);
         self.video_detail = Some(detail.clone());
+        self.next_video = next_video;
+        self.up_next = None;
         self.player = Some(player);
         self.screen = Screen::Player(video_id);
         self.modal = None;
@@ -629,9 +679,52 @@ impl AppState {
             player.pause();
             self.save_progress_now();
         } else {
+            self.up_next = None;
+            self.ended_for_video = None;
             player.play();
             self.last_tick = Some(Instant::now());
             self.last_playing = false;
+        }
+    }
+
+    pub fn play_next_video_now(&mut self) {
+        let next_id = self
+            .up_next
+            .as_ref()
+            .map(|up| up.video_id)
+            .or_else(|| self.next_video.as_ref().map(|next| next.id));
+        if let Some(video_id) = next_id {
+            self.up_next = None;
+            self.open_video(video_id);
+        }
+    }
+
+    fn ensure_video_completed(&mut self, video_id: i64) {
+        let already = self
+            .video_detail
+            .as_ref()
+            .is_some_and(|d| d.video.id == video_id && d.video.completed);
+        if already {
+            return;
+        }
+        let Some(service) = &self.service else { return };
+        if let Ok(progress) = service.set_video_completed(video_id, true) {
+            if let Some(detail) = self
+                .video_detail
+                .as_mut()
+                .filter(|d| d.video.id == video_id)
+            {
+                detail.video.completed = progress.completed;
+                detail.video.completed_at = progress.completed_at.clone();
+            }
+            if let Some(course) = self.course.as_mut() {
+                for chapter in &mut course.chapters {
+                    if let Some(video) = chapter.videos.iter_mut().find(|v| v.id == video_id) {
+                        video.completed = progress.completed;
+                        video.completed_at = progress.completed_at.clone();
+                    }
+                }
+            }
         }
     }
 
@@ -669,6 +762,8 @@ impl AppState {
         self.display_time = target;
         self.last_time = target;
         self.pending_delta = 0.0;
+        self.up_next = None;
+        self.ended_for_video = None;
         self.save_progress_now();
     }
 
@@ -1585,6 +1680,51 @@ pub fn poll(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     s.display_time = time;
+    if let Some(video_id) = s.player_video_id {
+        let now = Instant::now();
+        let ended = s
+            .player
+            .as_ref()
+            .is_some_and(|player| matches!(player.state(), PlayerState::Ended));
+        if ended {
+            if s.ended_for_video != Some(video_id) {
+                s.ended_for_video = Some(video_id);
+                s.save_progress_now();
+                s.ensure_video_completed(video_id);
+                s.refresh_library();
+                s.up_next = s.next_video.as_ref().map(|next| UpNext {
+                    video_id: next.id,
+                    title: next.title.clone(),
+                    seconds_left: NEXT_VIDEO_COUNTDOWN_SECS as u32,
+                    deadline: now + std::time::Duration::from_secs(NEXT_VIDEO_COUNTDOWN_SECS),
+                });
+                changed = true;
+            }
+            if let Some(up) = s.up_next.as_ref() {
+                if now >= up.deadline {
+                    s.play_next_video_now();
+                    return true;
+                }
+                let remaining = up.deadline.saturating_duration_since(now);
+                let seconds = (remaining.as_secs_f64().ceil() as u32).max(1);
+                let changed_seconds = seconds != up.seconds_left;
+                if changed_seconds && let Some(up) = s.up_next.as_mut() {
+                    up.seconds_left = seconds;
+                }
+                tx.wake_after_key(
+                    WakeKey::new(2),
+                    remaining.min(std::time::Duration::from_millis(120)),
+                );
+                if changed_seconds {
+                    changed = true;
+                }
+            }
+        } else if s.ended_for_video == Some(video_id) {
+            s.ended_for_video = None;
+            s.up_next = None;
+            changed = true;
+        }
+    }
     if playing && s.player.is_some() {
         tx.request_poll();
     }

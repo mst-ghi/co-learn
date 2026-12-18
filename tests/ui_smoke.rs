@@ -142,14 +142,21 @@ fn headless_ui_player_notes_and_subtitles() {
         &root.join("Ch/01.srt"),
         b"1\n00:00:01,000 --> 00:00:05,000\nHello\n",
     );
+    touch(&root.join("Ch/02.mp4"), b"not a real video");
 
     let mut state = new_state(dir.path());
     state.start_add_course(root);
     state.confirm_scan_modal();
     let course = state.course.clone().unwrap();
     let video = course.chapters[0].videos[0].clone();
+    let next_video = course.chapters[0].videos[1].clone();
     state.open_video(video.id);
     assert_eq!(state.screen, Screen::Player(video.id));
+    assert_eq!(
+        state.next_video.as_ref().map(|next| next.id),
+        Some(next_video.id),
+        "next video in the same season is detected"
+    );
     assert!(state.player.is_some());
     assert_eq!(state.player_tab, PlayerTab::Notes);
     let track = state
@@ -203,6 +210,40 @@ fn headless_ui_player_notes_and_subtitles() {
     assert!(
         rt.find(&format!("note-{note_id}")).is_some(),
         "saved note is listed"
+    );
+
+    rt.update(|s, _| {
+        let next = s.next_video.clone().expect("next video available");
+        s.up_next = Some(co_learn::app::UpNext {
+            video_id: next.id,
+            title: next.title,
+            seconds_left: 7,
+            deadline: std::time::Instant::now() + std::time::Duration::from_secs(7),
+        });
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(
+        rt.find("up-next-card").is_some(),
+        "up-next countdown card is shown"
+    );
+    assert!(
+        rt.find("up-next-play").is_some(),
+        "Play now button is shown"
+    );
+    let (px, py) = rt.find("up-next-play").unwrap();
+    rt.pointer_down(px, py);
+    rt.pointer_up(px, py);
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(
+        rt.state.screen,
+        Screen::Player(next_video.id),
+        "Play now skips the timer and opens the next video"
+    );
+    assert!(
+        rt.state.next_video.is_none(),
+        "last video in the season has no next video"
     );
 }
 

@@ -13,7 +13,7 @@ The Library is the home screen.
   - total duration, remaining time, and last watched position;
   - completion progress bar and percentage;
   - **Open** and **⋯** actions.
-- **Continue watching** — up to five recently watched, incomplete videos with saved position. **Open** jumps straight back into the player.
+- **Continue watching** — up to five recently watched, incomplete videos with saved position. Each card shows a tick mark, and **Open** jumps straight back into the player.
 - **Add Course** — opens the native folder picker, scans the folder, and shows a preview before importing.
 - **Theme button** — cycles System → Dark → Light.
 - **Navigation** — Library, Stats, Settings.
@@ -69,11 +69,11 @@ Below the header, the course is shown as a **seasons grid**:
 
 ### Video cards
 
-Each video card displays the title, duration, watch progress, resource type badges (`SUB`, `PDF`, `MD`, `TXT`, `PPT`, `FILE`), and a **Complete/Uncomplete** toggle. Clicking the card opens the player and starts playback automatically (resuming at the saved position when one exists).
+Each video card displays a tick mark, the title, duration, watch progress, resource type badges (`SUB`, `PDF`, `MD`, `TXT`, `PPT`, `FILE`), and a **Complete/Uncomplete** toggle. The tick is green when completed, accent-colored for watched/in-progress videos, and muted for unwatched videos. Clicking the card opens the player and starts playback automatically (resuming at the saved position when one exists).
 
 Completed state rules:
 
-- A video auto-completes when watch progress crosses 90% of its known duration from below.
+- A video auto-completes when watch progress crosses 90% of its known duration from below, or when playback reaches the end.
 - Auto-tracking never automatically un-completes a video.
 - You can manually mark a video complete or incomplete at any time; a manual un-complete stays until you manually re-complete it (auto-completion will not override your manual choice until then, per progress rules).
 - Duration is recorded the first time the player reports it; chapter and course totals update as durations become known.
@@ -86,8 +86,9 @@ The player is a full-bleed video surface with overlay controls that stay out of 
 
 - **Top bar:** back to course, title chip, Complete toggle, Notes, Add Note (captures the current timestamp and opens the Notes drawer), Resources, Info, Focus Mode.
 - **Bottom controls:** seek slider with current time and duration, play/pause, seek back/forward, mute, volume slider, playback speed cycle button, fullscreen.
-- The subtitle overlay sits near the bottom above the controls. When Focus Mode is on, all chrome and the drawer hide and only subtitles remain.
+- The subtitle overlay sits near the bottom above the controls. When Focus Mode is on, all chrome and the drawer hide and only the subtitles (and any Up next card) remain.
 - Playback starts automatically when a video opens.
+- **End of video / Up next:** when a video finishes and there is another video in the same season, playback marks the finished video completed and shows an **Up next** card with a 10-second countdown. **Play now** skips the timer and opens the next video immediately; otherwise it advances automatically when the countdown reaches zero. The last video in a season has no countdown.
 - Pressing **Esc** closes the drawer first, then exits Focus Mode, then leaves the player.
 
 ### Keyboard shortcuts (defaults)

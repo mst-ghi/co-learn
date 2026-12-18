@@ -94,7 +94,7 @@ Key assets: `assets/fonts/{Inter.ttf,Vazirmatn.ttf}`, `assets/logo/colearn-logo.
 8. **Migrations:** append a new migration and bump `LATEST_SCHEMA_VERSION` in `db.rs`; never edit released migrations.
 9. **Progress/completion/session rules** (implemented in `service.rs`, driven by `app.rs` poll):
    - count delta only while playing, scaled by playback rate; ignore seek jumps >2 s in UI; clamp each event to 15 s in service;
-   - clamp positions/watched to duration; auto-complete only when crossing 90% from below; never auto-uncomplete; manual `set_video_completed` overrides;
+   - clamp positions/watched to duration; auto-complete when crossing 90% from below or when playback reaches the end (`poll` detects `PlayerState::Ended`, marks complete, arms the 10 s same-season Up next countdown); never auto-uncomplete; manual `set_video_completed` overrides;
    - report duration only once (when unknown) and recompute chapter duration;
    - reuse watch session within 60 s, fixed local `date_key` at session start; close stale open sessions >10 min at startup.
 10. **Subtitles/resources:** same-folder matching only; exact stem first; language tag regex `^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`; priority exact base → `.vtt` → `.srt` → `.ass`; exactly one primary subtitle per video; cache key `<sha256(path|mtime_ms|size)>`.

@@ -688,6 +688,12 @@ fn library_view(s: &AppState, c: Colors, window_width: f32) -> El {
                             .gap(6.0)
                             .center_y()
                             .child(
+                                text("✓")
+                                    .key(format!("continue-tick-{}", item.video_id))
+                                    .font(type_::BODY)
+                                    .color(c.accent),
+                            )
+                            .child(
                                 text(title)
                                     .font(TextStyle::new(12.5, 600.0))
                                     .color(c.text)
@@ -1097,6 +1103,14 @@ fn course_view(s: &AppState, c: Colors, window_width: f32) -> El {
                 None => 0,
             };
             let completed = video.completed;
+            let watched = completed || video.watched_sec > 0.5 || video.last_position_sec > 0.5;
+            let tick_color = if completed {
+                c.success
+            } else if watched {
+                c.accent
+            } else {
+                c.muted.alpha(0.45)
+            };
             let resource_kinds = video.resource_kinds.clone();
             let mut bottom = row()
                 .w_full()
@@ -1156,9 +1170,10 @@ fn course_view(s: &AppState, c: Colors, window_width: f32) -> El {
                                     .hover(c.hover)
                                     .press(c.press)
                                     .child(
-                                        text(if completed { "✓" } else { "▶" })
+                                        text("✓")
+                                            .key(format!("video-tick-{}", id))
                                             .font(type_::BODY)
-                                            .color(if completed { c.success } else { c.muted }),
+                                            .color(tick_color),
                                     )
                                     .child(
                                         text(title)
@@ -1577,6 +1592,79 @@ fn volume_slider(c: Colors, volume: f32, width: f32) -> El {
         )
 }
 
+fn up_next_card(s: &AppState, c: Colors, window_width: f32) -> Option<El> {
+    use crate::app::NEXT_VIDEO_COUNTDOWN_SECS;
+    let up = s.up_next.as_ref()?;
+    let width = 360.0_f32.min((window_width - 40.0).max(240.0));
+    let total = NEXT_VIDEO_COUNTDOWN_SECS as f32;
+    let elapsed = (total - up.seconds_left as f32).clamp(0.0, total);
+    let pct = if total > 0.0 {
+        ((elapsed / total) * 100.0).round() as i64
+    } else {
+        0
+    };
+    let seconds = up.seconds_left.max(1);
+    let countdown = if seconds == 1 {
+        "Playing in 1 second".to_string()
+    } else {
+        format!("Playing in {seconds} seconds")
+    };
+    Some(
+        col()
+            .key("up-next-card")
+            .w(width)
+            .gap(7.0)
+            .padding(12.0)
+            .radius(12.0)
+            .fill(Color::BLACK.alpha(0.74))
+            .border(1.0, Color::WHITE.alpha(0.16))
+            .child(
+                row()
+                    .w_full()
+                    .gap(8.0)
+                    .center_y()
+                    .child(
+                        text("Up next")
+                            .font(TextStyle::new(11.5, 650.0))
+                            .color(Color::WHITE.alpha(0.72))
+                            .grow(1.0),
+                    )
+                    .child(
+                        el().key("up-next-play")
+                            .role("button")
+                            .label("Play next video now")
+                            .focusable(true)
+                            .px(9.0)
+                            .py(5.0)
+                            .radius(7.0)
+                            .fill(c.accent)
+                            .hover(c.accent.alpha(0.88))
+                            .press(c.accent.alpha(0.74))
+                            .press_scale(0.96)
+                            .child(
+                                text("Play now")
+                                    .font(TextStyle::new(12.0, 600.0))
+                                    .color(c.accent_text),
+                            )
+                            .on_press(|s: &mut AppState| s.play_next_video_now()),
+                    ),
+            )
+            .child(
+                text(up.title.clone())
+                    .font(TextStyle::new(14.0, 650.0))
+                    .color(Color::WHITE)
+                    .dir(Direction::Ltr)
+                    .wrap(),
+            )
+            .child(
+                text(countdown)
+                    .font(TextStyle::new(11.5, 500.0))
+                    .color(Color::WHITE.alpha(0.72)),
+            )
+            .child(progress_bar(c, width - 24.0, pct, c.accent)),
+    )
+}
+
 fn player_view(s: &AppState, c: Colors, dark: bool, window_width: f32) -> El {
     let Some(detail) = &s.video_detail else {
         return empty_state(c, "No video selected");
@@ -1648,18 +1736,24 @@ fn player_view(s: &AppState, c: Colors, dark: bool, window_width: f32) -> El {
     };
 
     if s.focus_mode {
-        if let Some(sub) = subtitle {
-            root = root.child(
-                col()
-                    .key("player-focus-subtitles")
-                    .absolute(0.0, 0.0)
-                    .w_full()
-                    .h_full()
-                    .justify_end()
-                    .items_center()
-                    .padding(28.0)
-                    .child(sub),
-            );
+        let card = up_next_card(s, c, window_width);
+        if card.is_some() || subtitle.is_some() {
+            let mut focus = col()
+                .key("player-focus-subtitles")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .justify_end()
+                .items_center()
+                .gap(10.0)
+                .padding(28.0);
+            if let Some(card) = card {
+                focus = focus.child(card);
+            }
+            if let Some(sub) = subtitle {
+                focus = focus.child(sub);
+            }
+            root = root.child(focus);
         }
     } else {
         let top_bar = row()
@@ -1861,18 +1955,20 @@ fn player_view(s: &AppState, c: Colors, dark: bool, window_width: f32) -> El {
         }
         bottom_section = bottom_section.child(controls_bar);
 
-        root = root.child(
-            col()
-                .key("player-overlay")
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .justify_between()
-                .px(14.0)
-                .py(12.0)
-                .child(top_bar)
-                .child(bottom_section),
-        );
+        let mut overlay = col()
+            .key("player-overlay")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .justify_between()
+            .px(14.0)
+            .py(12.0)
+            .child(top_bar);
+        if let Some(card) = up_next_card(s, c, window_width) {
+            overlay = overlay.child(row().w_full().justify_end().child(card));
+        }
+        overlay = overlay.child(bottom_section);
+        root = root.child(overlay);
     }
 
     if s.player_drawer_open && !s.focus_mode {

@@ -27,7 +27,7 @@ Co Learn uses a compact, editorial desktop layout built entirely with Rune view 
 ### Library (`library`)
 
 - Header: **Courses** heading, navigation (`nav-library`, `nav-stats`, `nav-settings`), **Add Course** (`add-course`), theme cycle button.
-- **Continue watching** section: cards (`continue-{video_id}`) with course/chapter/position, progress, and **Open** (`continue-open-{video_id}`); limited to recent incomplete videos with a saved position.
+- **Continue watching** section: cards (`continue-{video_id}`) with a tick mark (`continue-tick-{video_id}`), course/chapter/position, progress, and **Open** (`continue-open-{video_id}`); limited to recent incomplete videos with a saved position.
 - **Your library** grid: responsive columns (min card width 360 px, 8 px gap, 1–4 columns).
   - Card (`course-card-{id}`) with motion/stagger entrance.
   - Top banner (`course-banner-{id}`): 136 px tall, full card width, `SurfaceFit::Fill` crop, clipped to card radius. Uses the course cover if loaded, otherwise the embedded default banner.
@@ -44,7 +44,7 @@ Co Learn uses a compact, editorial desktop layout built entirely with Rune view 
   - leading number badge parsed from chapter label (`chapter_label_parts`), clean title (badge prefix removed if redundant), progress bar/percentage, completed/total and duration.
   - Selected season shows accent border; clicking selects it and displays its videos below.
 - **Selected season panel** (`selected-season`): responsive video card grid (min 290 px):
-  - card `video-row-{id}`, open button `video-open-{id}`, duration, progress bar/percent;
+  - card `video-row-{id}`, open button `video-open-{id}`, tick mark `video-tick-{id}` (green completed, accent watched, muted unwatched), duration, progress bar/percent;
   - resource kind badges (`SUB`, `PDF`, `MD`, `TXT`, `PPT`, `FILE`);
   - complete toggle `video-complete-{id}`.
 
@@ -55,9 +55,10 @@ Full-bleed layout:
 - Root `player` (black) contains `video-wrap` / `video-surface` rendering the Rune `Player` with `SurfaceFit::Fit`.
 - Overlay `player-overlay` (absolute, full size) stacks top and bottom bars with `justify_between`:
   - **Top bar** `player-top`: back (`player-back`), title chip (`player-title-chip`), icon buttons: Complete (`player-complete`), Notes (`player-notes`), Add Note (`add-note`), Resources (`player-resources`), Info (`player-info`), Focus Mode (`focus-mode`).
+  - **Up next** card `up-next-card` (only after the video ends when a next video exists in the same season): next title, countdown text, progress bar, and **Play now** (`up-next-play`) which skips the 10-second timer.
   - **Subtitle overlay** `subtitle-overlay`: centered text, max width 72% of player width, 19 px, dark translucent background, RTL-aware alignment.
   - **Controls** `player-controls`: current time, seek slider (`seek`), duration; row with play/pause (`play-pause`), seek back (`seek-back`), seek forward (`seek-forward`), mute (`mute`), volume slider (`volume-slider`), speed pill (`speed`), fullscreen (`fullscreen`).
-- **Focus mode:** hides overlay chrome and drawer; shows only subtitles near the bottom (`player-focus-subtitles`).
+- **Focus mode:** hides overlay chrome and drawer; shows only subtitles near the bottom (`player-focus-subtitles`), plus the Up next card when the countdown is active.
 - **Drawer:** right-side slide-in panel (`player-drawer-layer`, scrim `player-drawer-scrim`, panel `player-side`, scroll body `player-side-body`, width 380 px capped to available space), created when a tab is opened:
   - header tabs `drawer-tab-notes`, `drawer-tab-resources`, `drawer-tab-info` and close `player-drawer-close`;
   - **Notes tab:** notes list, **Add Note** (`add-note`), editor (`note-editor`) with title input and rich text area; toolbar buttons `note-bold`, `note-italic`, `note-underline`, `note-strike`, `note-code`, `note-bullet`, `note-numbered`, `note-quote`; save `save-note`, cancel `cancel-note`; note cards `note-{id}` with seek chip `note-seek-{id}`, edit `note-edit-{id}`, delete `note-delete-{id}`; bookmarks list with add (`add-bookmark`), seek `bookmark-seek-{id}`, delete `bookmark-delete-{id}`.
@@ -156,8 +157,8 @@ Player/action icons are SVG path constants in `src/ui.rs` compiled through Rune�
 Key elements use descriptive `.key("...")` values referenced by `tests/ui_smoke.rs` and scripts. When renaming a key, update tests and scripts. Common keys:
 
 - Shell: `titlebar`, `app-logo`, `nav-library`, `nav-stats`, `nav-settings`, `toast`, `modal-scrim`, `modal-sheet`.
-- Library/course: `library`, `add-course`, `course-card-{id}`, `course-banner-{id}`, `course-open-{id}`, `course-menu-{id}`, `course-actions`, `selected-season`, `chapter-toggle-{id}`, `video-row-{id}`, `video-open-{id}`, `video-complete-{id}`.
-- Player/drawer: `player`, `player-top`, `player-controls`, `play-pause`, `seek`, `seek-back`, `seek-forward`, `mute`, `volume-slider`, `speed`, `fullscreen`, `focus-mode`, `subtitle-overlay`, `player-side`, `drawer-tab-*`, `note-editor`, `save-note`.
+- Library/course: `library`, `add-course`, `continue-{id}`, `continue-open-{id}`, `continue-tick-{id}`, `course-card-{id}`, `course-banner-{id}`, `course-open-{id}`, `course-menu-{id}`, `course-actions`, `selected-season`, `chapter-toggle-{id}`, `video-row-{id}`, `video-open-{id}`, `video-tick-{id}`, `video-complete-{id}`.
+- Player/drawer: `player`, `player-top`, `player-controls`, `player-complete`, `play-pause`, `seek`, `seek-back`, `seek-forward`, `mute`, `volume-slider`, `speed`, `fullscreen`, `focus-mode`, `subtitle-overlay`, `up-next-card`, `up-next-play`, `player-side`, `drawer-tab-*`, `note-editor`, `save-note`.
 - Modals: `scan-cancel`, `scan-confirm`, `remove-confirm`, `close-confirm`, `restart-now`, `pdf-prev`, `pdf-next`.
 
 Generate screenshots locally with Rune’s headless CLI flags:

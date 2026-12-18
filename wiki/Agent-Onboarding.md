@@ -57,7 +57,7 @@ Use a temp `HOME`/copied DB for anything data-mutating. Never corrupt a real use
 6. **Keep the Rune pin and lockfile:** don't bump Rune or rewrite `Cargo.lock` by hand; use pinned tooling if updating.
 7. **Don't edit released migrations:** add a new migration + bump `LATEST_SCHEMA_VERSION`.
 8. **Sanitize HTML and drop raw Markdown HTML:** notes via `ammonia` allowlist; Markdown preview raw HTML dropped; PDF limits enforced.
-9. **Progress/session rules live in service:** 15 s clamp, 2 s seek-jump ignore (UI), 90% auto-complete crossing without auto-uncomplete, 60 s session reuse, local `date_key`.
+9. **Progress/session rules live in service:** 15 s clamp, 2 s seek-jump ignore (UI), 90% auto-complete crossing and end-of-video completion without auto-uncomplete, 60 s session reuse, local `date_key`.
 10. **Settings whitelist:** add keys with validation/defaults; preserve read-only errors for `locale`, `close_confirmation`, `db_path`.
 11. **Stable test keys:** `.key("...")` values are used by headless tests/scripts; update tests/wiki when renaming.
 12. **Documentation:** update the relevant wiki page(s) and README/AGENTS for behavioral or workflow changes.

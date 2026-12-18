@@ -31,9 +31,10 @@ pub fn resolve_destination_outside_roots(
         ));
     }
     let normalized = normalize_absolute(destination)?;
+    let resolved = canonicalize_with_missing_tail(&normalized);
     for root in roots {
         if let Ok(root_real) = std::fs::canonicalize(root)
-            && normalized.starts_with(&root_real)
+            && resolved.starts_with(&root_real)
         {
             return Err(AppError::new(
                 "inside_course",
@@ -63,6 +64,27 @@ fn normalize_absolute(path: &Path) -> AppResult<PathBuf> {
         }
     }
     Ok(out)
+}
+
+/// Canonicalizes the nearest existing ancestor and reattaches the remaining components.
+/// This gives the same representation as `canonicalize(root)` even for a file that does not
+/// exist yet, including Windows verbatim path prefixes and symlinked parents.
+fn canonicalize_with_missing_tail(path: &Path) -> PathBuf {
+    let mut existing = path.to_path_buf();
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    while !existing.exists() {
+        if let Some(name) = existing.file_name() {
+            tail.push(name.to_os_string());
+        }
+        if !existing.pop() {
+            break;
+        }
+    }
+    let mut resolved = std::fs::canonicalize(&existing).unwrap_or(existing);
+    for part in tail.into_iter().rev() {
+        resolved.push(part);
+    }
+    resolved
 }
 
 /// Validate a URL that is about to be opened in the system browser.

@@ -1986,7 +1986,7 @@ fn player_view(s: &AppState, c: Colors, dark: bool, window_width: f32) -> El {
                     )),
             );
 
-        let show_chrome = s.player_chrome_visible || !playing || s.player_drawer_open;
+        let show_chrome = s.player_chrome_visible || s.player_drawer_open;
         if show_chrome {
             let mut bottom_section = col().w_full().gap(10.0).items_center();
             if let Some(sub) = subtitle {

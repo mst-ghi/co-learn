@@ -1772,6 +1772,8 @@ pub fn poll(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
         if ended {
             if s.ended_for_video != Some(video_id) {
                 s.ended_for_video = Some(video_id);
+                s.player_chrome_visible = true;
+                s.player_chrome_deadline = None;
                 s.save_progress_now();
                 s.ensure_video_completed(video_id);
                 s.refresh_library();

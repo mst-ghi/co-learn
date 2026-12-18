@@ -5,8 +5,8 @@ use crate::format::{now_utc, today_local_date_key};
 use crate::models::*;
 use crate::resources::active_cues;
 use crate::service::{AppPaths, AppService};
-use rune::{CloseResponse, Image, ImageCache, Key, KeyEvent, Player, TextEdit, Tx, Waker};
-use std::collections::{HashMap, HashSet};
+use rune::{CloseResponse, Image, ImageCache, Key, KeyEvent, Player, TextEdit, Tx, WakeKey, Waker};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -84,12 +84,15 @@ pub struct AppState {
     pub library: Vec<CourseSummary>,
     pub continue_watching: Vec<ContinueWatchingItem>,
     pub course: Option<CourseDetail>,
-    pub collapsed_chapters: HashSet<i64>,
+    pub selected_chapter: Option<i64>,
     pub stats_granularity: StatsGranularity,
     pub stats: Option<StatsResponse>,
     pub shortcut_capture: Option<String>,
+    pub course_menu_open: bool,
+    pub library_menu_open: Option<i64>,
     pub modal: Option<Modal>,
     pub toast: Option<Toast>,
+    pub toast_deadline: Option<Instant>,
 
     pub video_detail: Option<VideoDetail>,
     pub player: Option<Player>,
@@ -200,12 +203,15 @@ pub fn open_with_paths(paths: AppPaths) -> AppState {
         library,
         continue_watching,
         course: None,
-        collapsed_chapters: HashSet::new(),
+        selected_chapter: None,
         stats_granularity: StatsGranularity::Weekly,
         stats: None,
         shortcut_capture: None,
+        course_menu_open: false,
+        library_menu_open: None,
         modal: None,
         toast: None,
+        toast_deadline: None,
         video_detail: None,
         player: None,
         player_video_id: None,
@@ -237,18 +243,23 @@ pub fn open_with_paths(paths: AppPaths) -> AppState {
 }
 
 impl AppState {
+    fn show_toast(&mut self, message: String, is_error: bool) {
+        let duration = if is_error { 4500 } else { 2800 };
+        self.toast = Some(Toast { message, is_error });
+        self.toast_deadline = Some(Instant::now() + std::time::Duration::from_millis(duration));
+    }
+
     pub fn toast_ok(&mut self, message: impl Into<String>) {
-        self.toast = Some(Toast {
-            message: message.into(),
-            is_error: false,
-        });
+        self.show_toast(message.into(), false);
     }
 
     pub fn toast_error(&mut self, error: impl ToString) {
-        self.toast = Some(Toast {
-            message: error.to_string(),
-            is_error: true,
-        });
+        self.show_toast(error.to_string(), true);
+    }
+
+    pub fn dismiss_toast(&mut self) {
+        self.toast = None;
+        self.toast_deadline = None;
     }
 
     pub fn refresh_library(&mut self) {
@@ -290,7 +301,27 @@ impl AppState {
         }
     }
 
+    pub fn close_menus(&mut self) {
+        self.course_menu_open = false;
+        self.library_menu_open = None;
+    }
+
+    pub fn toggle_course_menu(&mut self) {
+        let next = !self.course_menu_open;
+        self.close_menus();
+        self.course_menu_open = next;
+    }
+
+    pub fn toggle_library_menu(&mut self, course_id: i64) {
+        let next = self.library_menu_open != Some(course_id);
+        self.close_menus();
+        if next {
+            self.library_menu_open = Some(course_id);
+        }
+    }
+
     pub fn navigate(&mut self, screen: Screen) {
+        self.close_menus();
         match &screen {
             Screen::Library => self.refresh_library(),
             Screen::Course(id) => {
@@ -305,7 +336,17 @@ impl AppState {
                         self.toast_error(e.message);
                     }
                     match detail {
-                        Ok(detail) => self.course = Some(detail),
+                        Ok(detail) => {
+                            if !detail
+                                .chapters
+                                .iter()
+                                .any(|chapter| Some(chapter.id) == self.selected_chapter)
+                            {
+                                self.selected_chapter =
+                                    detail.chapters.first().map(|chapter| chapter.id);
+                            }
+                            self.course = Some(detail);
+                        }
                         Err(e) => self.toast_error(e.message),
                     }
                 }
@@ -370,6 +411,10 @@ impl AppState {
 
     pub fn open_course(&mut self, course_id: i64) {
         self.navigate(Screen::Course(course_id));
+    }
+
+    pub fn select_chapter(&mut self, chapter_id: i64) {
+        self.selected_chapter = Some(chapter_id);
     }
 
     pub fn start_update_scan(&mut self, course_id: i64) {
@@ -1358,6 +1403,21 @@ pub fn on_key(s: &mut AppState, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub fn poll(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    // Auto-dismiss transient toasts on a timer wake.
+    if let Some(deadline) = s.toast_deadline {
+        if s.toast.is_none() {
+            s.toast_deadline = None;
+        } else {
+            let now = Instant::now();
+            if now >= deadline {
+                s.toast = None;
+                s.toast_deadline = None;
+                changed = true;
+            } else {
+                tx.wake_after_key(WakeKey::new(1), deadline.saturating_duration_since(now));
+            }
+        }
+    }
     // Debounced note autosave (800 ms after the last edit).
     if matches!(s.screen, Screen::Player(_))
         && (s.note_editing_id.is_some() || s.note_capture_time.is_some())

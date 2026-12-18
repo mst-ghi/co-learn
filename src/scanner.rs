@@ -566,10 +566,15 @@ fn build_videos(
 
     // Declared videos first in declaration order; then undeclared in Natural Sort order.
     video_specs.sort_by(|a, b| {
-        (!a.6)
-            .cmp(&(!b.6))
-            .then_with(|| a.4.cmp(&b.4))
-            .then_with(|| a.5.cmp(&b.5))
+        use std::cmp::Ordering;
+        let group = (!a.6).cmp(&(!b.6));
+        let within = match (a.6, b.6) {
+            (true, true) => a.4.cmp(&b.4).then_with(|| a.5.cmp(&b.5)),
+            (false, false) => natural_cmp(&a.0, &b.0),
+            _ => Ordering::Equal,
+        };
+        group
+            .then_with(|| within)
             .then_with(|| natural_cmp(&a.0, &b.0))
     });
 
@@ -794,6 +799,30 @@ mod tests {
                 .warnings
                 .iter()
                 .any(|w| w.contains("not valid JSON"))
+        );
+    }
+
+    #[test]
+    fn undeclared_videos_sort_naturally() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("C");
+        for name in [
+            "10 - ten.mp4",
+            "2 - two.mp4",
+            "1 - one.mp4",
+            "003 - three.mp4",
+        ] {
+            touch(&root.join("Ch").join(name));
+        }
+        let scanned = scan_folder(&root).unwrap();
+        let titles: Vec<String> = scanned.chapters[0]
+            .videos
+            .iter()
+            .map(|v| v.title.clone())
+            .collect();
+        assert_eq!(
+            titles,
+            vec!["1 - one", "2 - two", "003 - three", "10 - ten"]
         );
     }
 

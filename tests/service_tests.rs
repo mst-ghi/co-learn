@@ -149,7 +149,10 @@ fn update_structure_preserves_progress_and_removes_deleted() {
     assert_eq!(a_after.watched_sec, 10.0);
     assert_eq!(a_after.last_position_sec, 30.0);
     assert_eq!(a_after.duration_sec, Some(100.0));
-    assert!(videos.iter().all(|v| v.id != b.id), "deleted video is gone");
+    assert!(
+        videos.iter().all(|v| v.file_name != "b.mp4"),
+        "deleted video is gone"
+    );
     assert_eq!(
         service
             .list_notes(Some(NoteFilter {

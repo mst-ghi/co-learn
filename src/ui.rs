@@ -8,7 +8,8 @@ use crate::models::*;
 use rune::Color;
 use rune::tok::{self, type_};
 use rune::{
-    Block, Cx, El, FileDialogOptions, Mark, ScrollSpec, TextStyle, Tx, col, el, oklch, row, text,
+    Align, Block, Cx, Direction, El, FileDialogOptions, Mark, ScrollSpec, Side, Spring, Stagger,
+    TextStyle, Transition, Tx, col, el, oklch, row, text,
 };
 use rune_kit::{BarChart, Kit, LineChart, Markdown, TextArea, TextInput};
 use std::path::PathBuf;
@@ -97,9 +98,9 @@ fn button(
         .role("button")
         .label(label.clone())
         .focusable(true)
-        .px(11.0)
-        .py(6.0)
-        .radius(7.0)
+        .px(8.0)
+        .py(4.0)
+        .radius(6.0)
         .fill(bg)
         .border(1.0, if primary { bg } else { c.border })
         .hover(if primary {
@@ -112,7 +113,8 @@ fn button(
         } else {
             c.press
         })
-        .child(text(label).font(TextStyle::new(12.5, 500.0)).color(fg))
+        .press_scale(0.96)
+        .child(text(label).font(TextStyle::new(12.0, 500.0)).color(fg))
         .on_press(move |s: &mut AppState| handler(s))
 }
 
@@ -131,9 +133,9 @@ fn button_tx(
         .role("button")
         .label(label.clone())
         .focusable(true)
-        .px(11.0)
-        .py(6.0)
-        .radius(7.0)
+        .px(8.0)
+        .py(4.0)
+        .radius(6.0)
         .fill(bg)
         .border(1.0, if primary { bg } else { c.border })
         .hover(if primary {
@@ -146,7 +148,8 @@ fn button_tx(
         } else {
             c.press
         })
-        .child(text(label).font(TextStyle::new(12.5, 500.0)).color(fg))
+        .press_scale(0.96)
+        .child(text(label).font(TextStyle::new(12.0, 500.0)).color(fg))
         .on_press(move |s: &mut AppState, tx: &mut Tx| handler(s, tx))
 }
 
@@ -156,17 +159,111 @@ fn tiny_button(
     label: impl Into<String>,
     handler: impl Fn(&mut AppState) + 'static,
 ) -> El {
-    button(c, key, label, false, handler).px(7.0).py(3.0)
+    button(c, key, label, false, handler).px(6.0).py(2.0)
 }
 
 fn progress_bar(c: Colors, width: f32, pct: i64, color: Color) -> El {
     let clamped = pct.clamp(0, 100);
     let fill_width = (width * clamped as f32 / 100.0).max(if clamped > 0 { 3.0 } else { 0.0 });
     el().w(width)
-        .h(8.0)
-        .radius(4.0)
+        .h(6.0)
+        .radius(3.0)
         .fill(c.track)
-        .child(el().w(fill_width).h(8.0).radius(4.0).fill(color))
+        .child(el().w(fill_width).h(6.0).radius(3.0).fill(color))
+}
+
+fn responsive_grid(width: f32, min_card: f32, gap: f32, items: Vec<El>) -> El {
+    if items.is_empty() {
+        return col();
+    }
+    let usable = (width - 28.0).max(min_card);
+    let cols = (((usable + gap) / (min_card + gap)).floor() as usize).clamp(1, 4);
+    let mut grid = col().w_full().gap(gap);
+    let mut iter = items.into_iter();
+    loop {
+        let row_items: Vec<El> = iter.by_ref().take(cols).collect();
+        if row_items.is_empty() {
+            break;
+        }
+        let missing = cols - row_items.len();
+        let mut r = row().w_full().gap(gap).items_stretch();
+        for item in row_items {
+            r = r.child(item.grow(1.0));
+        }
+        for _ in 0..missing {
+            r = r.child(el().grow(1.0));
+        }
+        grid = grid.child(r);
+    }
+    grid
+}
+
+fn menu_item(
+    c: Colors,
+    key: impl Into<String>,
+    label: impl Into<String>,
+    danger: bool,
+    handler: impl Fn(&mut AppState) + 'static,
+) -> El {
+    let key: String = key.into();
+    let label = label.into();
+    el().key(key)
+        .role("menuitem")
+        .label(label.clone())
+        .focusable(true)
+        .w_full()
+        .px(8.0)
+        .py(5.0)
+        .radius(5.0)
+        .hover(c.hover)
+        .press(c.press)
+        .press_scale(0.97)
+        .child(
+            text(label)
+                .font(TextStyle::new(12.0, 500.0))
+                .color(if danger { c.danger } else { c.text }),
+        )
+        .on_press(move |s: &mut AppState| {
+            s.close_menus();
+            handler(s);
+        })
+}
+
+fn menu_item_tx(
+    c: Colors,
+    key: impl Into<String>,
+    label: impl Into<String>,
+    danger: bool,
+    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
+) -> El {
+    let key: String = key.into();
+    let label = label.into();
+    el().key(key)
+        .role("menuitem")
+        .label(label.clone())
+        .focusable(true)
+        .w_full()
+        .px(8.0)
+        .py(5.0)
+        .radius(5.0)
+        .hover(c.hover)
+        .press(c.press)
+        .press_scale(0.97)
+        .child(
+            text(label)
+                .font(TextStyle::new(12.0, 500.0))
+                .color(if danger { c.danger } else { c.text }),
+        )
+        .on_press(move |s: &mut AppState, tx: &mut Tx| {
+            s.close_menus();
+            handler(s, tx);
+        })
+}
+
+fn menu_separator(c: Colors) -> El {
+    el().w_full()
+        .py(3.0)
+        .child(el().w_full().h(1.0).fill(c.border))
 }
 
 fn resolve_dark(s: &AppState, cx: &Cx<AppState>) -> bool {
@@ -194,18 +291,19 @@ fn window_button(
         .role("button")
         .label(label)
         .focusable(true)
-        .px(9.0)
-        .py(4.0)
-        .radius(5.0)
+        .px(7.0)
+        .py(2.0)
+        .radius(4.0)
         .fill(c.track)
         .hover(c.hover)
         .press(c.press)
-        .child(text(glyph).font(TextStyle::new(13.0, 600.0)).color(c.text))
+        .press_scale(0.94)
+        .child(text(glyph).font(TextStyle::new(12.0, 600.0)).color(c.text))
         .on_press(move |s: &mut AppState, tx: &mut Tx| handler(s, tx))
 }
 
 fn titlebar(cx: &mut Cx<AppState>, c: Colors, s: &AppState, dark: bool) -> El {
-    const HEIGHT: f32 = 44.0;
+    const HEIGHT: f32 = 36.0;
     cx.caption_color(if dark { Color::WHITE } else { Color::BLACK });
     cx.titlebar_height(HEIGHT);
     let insets = cx.chrome_insets();
@@ -227,7 +325,7 @@ fn titlebar(cx: &mut Cx<AppState>, c: Colors, s: &AppState, dark: bool) -> El {
         .pl(insets.leading + 12.0)
         .pr(insets.trailing + 12.0)
         .gap(8.0)
-        .child(text(title).font(TextStyle::new(13.0, 600.0)).color(c.text))
+        .child(text(title).font(TextStyle::new(12.5, 600.0)).color(c.text))
         .child(el().grow(1.0))
         .child(window_button(
             c,
@@ -259,12 +357,152 @@ fn titlebar(cx: &mut Cx<AppState>, c: Colors, s: &AppState, dark: bool) -> El {
         }))
 }
 
+fn course_actions_menu(s: &AppState, c: Colors) -> El {
+    let Some(course) = &s.course else {
+        return el();
+    };
+    let course_id = course.id;
+    col()
+        .key("course-actions-menu")
+        .w(220.0)
+        .padding(5.0)
+        .gap(2.0)
+        .radius(8.0)
+        .fill(c.card)
+        .border(1.0, c.border)
+        .role("menu")
+        .label("Course actions")
+        .modal(true, |s: &mut AppState| s.close_menus())
+        .motion(Spring::new(0.22, 0.0))
+        .transition(Transition::offset(0.0, -6.0).combined(Transition::opacity()))
+        .anchored("course-actions", Side::Bottom, Align::End, 5.0)
+        .child(menu_item(
+            c,
+            "menu-update-course",
+            "Update Structure",
+            false,
+            move |s| s.start_update_scan(course_id),
+        ))
+        .child(menu_item_tx(
+            c,
+            "menu-open-folder",
+            "Open Folder",
+            false,
+            move |s, tx| s.open_course_folder(course_id, tx),
+        ))
+        .child(menu_separator(c))
+        .child(menu_item_tx(
+            c,
+            "menu-export-md",
+            "Export Notes as Markdown",
+            false,
+            move |_, tx| {
+                let options = FileDialogOptions {
+                    title: "Export notes as Markdown".to_string(),
+                    file_name: Some("notes.md".to_string()),
+                    ..Default::default()
+                };
+                tx.save_file(options, |s: &mut AppState, result, _| match result {
+                    Ok(Some(path)) => s.export_notes_to(ExportFormat::Md, path),
+                    Ok(None) => {}
+                    Err(e) => s.toast_error(e.to_string()),
+                });
+            },
+        ))
+        .child(menu_item_tx(
+            c,
+            "menu-export-json",
+            "Export Notes as JSON",
+            false,
+            move |_, tx| {
+                let options = FileDialogOptions {
+                    title: "Export notes as JSON".to_string(),
+                    file_name: Some("notes.json".to_string()),
+                    ..Default::default()
+                };
+                tx.save_file(options, |s: &mut AppState, result, _| match result {
+                    Ok(Some(path)) => s.export_notes_to(ExportFormat::Json, path),
+                    Ok(None) => {}
+                    Err(e) => s.toast_error(e.to_string()),
+                });
+            },
+        ))
+        .child(menu_separator(c))
+        .child(menu_item(
+            c,
+            "menu-remove-course",
+            "Remove Course",
+            true,
+            move |s| {
+                let title = s
+                    .course
+                    .as_ref()
+                    .map(|c| c.title.clone())
+                    .unwrap_or_default();
+                s.modal = Some(Modal::RemoveCourse { course_id, title });
+            },
+        ))
+}
+
+fn library_course_menu(c: Colors, course_id: i64) -> El {
+    col()
+        .key("library-course-menu")
+        .w(200.0)
+        .padding(5.0)
+        .gap(2.0)
+        .radius(8.0)
+        .fill(c.card)
+        .border(1.0, c.border)
+        .role("menu")
+        .label("Course actions")
+        .modal(true, |s: &mut AppState| s.close_menus())
+        .motion(Spring::new(0.22, 0.0))
+        .transition(Transition::offset(0.0, -6.0).combined(Transition::opacity()))
+        .anchored(
+            format!("course-menu-{course_id}"),
+            Side::Bottom,
+            Align::End,
+            4.0,
+        )
+        .child(menu_item(
+            c,
+            "menu-update-course",
+            "Update Structure",
+            false,
+            move |s| s.start_update_scan(course_id),
+        ))
+        .child(menu_item_tx(
+            c,
+            "menu-open-folder",
+            "Open Folder",
+            false,
+            move |s, tx| s.open_course_folder(course_id, tx),
+        ))
+        .child(menu_separator(c))
+        .child(menu_item(
+            c,
+            "menu-remove-course",
+            "Remove Course",
+            true,
+            move |s| {
+                let title = s
+                    .library
+                    .iter()
+                    .find(|course| course.id == course_id)
+                    .map(|course| course.title.clone())
+                    .unwrap_or_else(|| "this course".to_string());
+                s.modal = Some(Modal::RemoveCourse { course_id, title });
+            },
+        ))
+}
+
 pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let dark = resolve_dark(s, cx);
     let c = colors(dark);
+    let window_width = cx.window_size().0;
     let screen = match &s.screen {
-        Screen::Library => library_view(s, c),
-        Screen::Course(_) => course_view(s, c),
+        Screen::Library => library_view(s, c, window_width),
+        Screen::Course(_) => course_view(s, c, window_width),
         Screen::Player(_) => player_view(s, c, dark),
         Screen::Stats => stats_view(s, c, dark),
         Screen::Settings => settings_view(s, c),
@@ -296,6 +534,15 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .min_h(0.0)
             .child(screen),
     );
+    if s.course_menu_open && matches!(s.screen, Screen::Course(_)) {
+        root = root.child(course_actions_menu(s, c));
+    }
+    if let Some(menu_course) = s.library_menu_open
+        && matches!(s.screen, Screen::Library)
+        && s.library.iter().any(|course| course.id == menu_course)
+    {
+        root = root.child(library_course_menu(c, menu_course));
+    }
     if let Some(modal) = &s.modal {
         root = root.child(modal_view(s, c, dark, modal));
     }
@@ -306,9 +553,11 @@ fn toast_bar(c: Colors, toast: &Toast) -> El {
     row()
         .key("toast")
         .w_full()
-        .px(16.0)
-        .py(7.0)
-        .gap(10.0)
+        .motion(Spring::new(0.26, 0.0))
+        .transition(Transition::offset(0.0, -12.0).combined(Transition::opacity()))
+        .px(12.0)
+        .py(5.0)
+        .gap(8.0)
         .center_y()
         .fill(if toast.is_error {
             c.danger.alpha(0.2)
@@ -323,7 +572,7 @@ fn toast_bar(c: Colors, toast: &Toast) -> El {
         )
         .child(el().grow(1.0))
         .child(tiny_button(c, "toast-dismiss", "Dismiss", |s| {
-            s.toast = None
+            s.dismiss_toast()
         }))
 }
 
@@ -334,7 +583,7 @@ fn toast_bar(c: Colors, toast: &Toast) -> El {
 fn top_nav(c: Colors, s: &AppState) -> El {
     row()
         .key("top-nav")
-        .gap(8.0)
+        .gap(4.0)
         .center_y()
         .child(button(
             c,
@@ -373,14 +622,16 @@ fn add_course_button(c: Colors) -> El {
     })
 }
 
-fn library_view(s: &AppState, c: Colors) -> El {
+fn library_view(s: &AppState, c: Colors, window_width: f32) -> El {
     let mut content = col()
         .key("library")
         .w_full()
+        .motion(Spring::new(0.28, 0.0))
+        .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
         .grow(1.0)
         .min_h(0.0)
-        .padding(24.0)
-        .gap(16.0)
+        .padding(14.0)
+        .gap(10.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
@@ -388,9 +639,10 @@ fn library_view(s: &AppState, c: Colors) -> El {
         row()
             .key("library-header")
             .w_full()
-            .gap(12.0)
+            .gap(8.0)
             .center_y()
-            .child(heading("Courses", 24.0, c.text))
+            .child(heading("Courses", 18.0, c.text))
+            .child(top_nav(c, s))
             .child(el().grow(1.0))
             .child(add_course_button(c))
             .child(button(c, "theme-cycle", theme_label(s), false, |s| {
@@ -402,10 +654,10 @@ fn library_view(s: &AppState, c: Colors) -> El {
                 s.set_theme(next);
             })),
     );
-    content = content.child(top_nav(c, s));
 
     if !s.continue_watching.is_empty() {
-        content = content.child(heading("Continue watching", 15.0, c.text));
+        content = content.child(heading("Continue watching", 13.0, c.text));
+        let mut continue_cards = Vec::new();
         for item in &s.continue_watching {
             let id = item.video_id;
             let title = item.title.clone();
@@ -413,33 +665,49 @@ fn library_view(s: &AppState, c: Colors) -> El {
             let chapter = item.chapter_title.clone().unwrap_or_default();
             let pct = item.progress_pct;
             let pos = format_clock(item.last_position_sec);
-            content = content.child(
-                row()
+            continue_cards.push(
+                col()
                     .key(format!("continue-{}", item.video_id))
-                    .w_full()
-                    .padding(12.0)
-                    .gap(12.0)
-                    .radius(10.0)
+                    .gap(4.0)
+                    .padding(8.0)
+                    .radius(8.0)
                     .fill(c.card)
                     .border(1.0, c.border)
-                    .center_y()
+                    .motion(Spring::new(0.26, 0.0))
+                    .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
                     .child(
-                        col()
-                            .grow(1.0)
-                            .gap(4.0)
-                            .child(text(title).font(TextStyle::new(13.5, 600.0)).color(c.text))
-                            .child(muted_text(format!("{course} · {chapter} · {pos}"), c.muted))
-                            .child(progress_bar(c, 260.0, pct, c.accent)),
+                        row()
+                            .w_full()
+                            .gap(6.0)
+                            .center_y()
+                            .child(
+                                text(title)
+                                    .font(TextStyle::new(12.5, 600.0))
+                                    .color(c.text)
+                                    .dir(Direction::Ltr)
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .wrap(),
+                            )
+                            .child(button(
+                                c,
+                                format!("continue-open-{}", item.video_id),
+                                "Open",
+                                true,
+                                move |s| s.open_video(id),
+                            )),
                     )
-                    .child(button(
-                        c,
-                        format!("continue-open-{}", item.video_id),
-                        "Open",
-                        true,
-                        move |s| s.open_video(id),
-                    )),
+                    .child(muted_text(format!("{course} · {chapter} · {pos}"), c.muted))
+                    .child(
+                        row()
+                            .gap(6.0)
+                            .center_y()
+                            .child(progress_bar(c, 120.0, pct, c.accent))
+                            .child(muted_text(format!("{pct}%"), c.muted)),
+                    ),
             );
         }
+        content = content.child(responsive_grid(window_width, 340.0, 8.0, continue_cards));
     }
 
     if s.library.is_empty() {
@@ -447,13 +715,13 @@ fn library_view(s: &AppState, c: Colors) -> El {
             col()
                 .key("library-empty")
                 .w_full()
-                .padding(28.0)
-                .gap(10.0)
-                .radius(12.0)
+                .padding(20.0)
+                .gap(6.0)
+                .radius(10.0)
                 .fill(c.card)
                 .border(1.0, c.border)
                 .center()
-                .child(heading("No courses yet", 18.0, c.text))
+                .child(heading("No courses yet", 16.0, c.text))
                 .child(label_text(
                     "Choose a folder that contains chapters and videos. Co Learn scans it automatically and keeps your progress, notes, and statistics on this computer.",
                     c.muted,
@@ -463,15 +731,12 @@ fn library_view(s: &AppState, c: Colors) -> El {
         return content;
     }
 
-    content = content.child(heading("Your library", 15.0, c.text));
-    for course in &s.library {
+    content = content.child(heading("Your library", 13.0, c.text));
+    let card_stagger = Stagger::new(0.045);
+    let mut course_cards = Vec::new();
+    for (index, course) in s.library.iter().enumerate() {
         let id = course.id;
         let title = course.title.clone();
-        let initial: String = title
-            .chars()
-            .next()
-            .map(|ch| ch.to_string())
-            .unwrap_or_else(|| "?".into());
         let meta = if course.video_count == 0 {
             "No videos".to_string()
         } else {
@@ -506,89 +771,67 @@ fn library_view(s: &AppState, c: Colors) -> El {
                 )
             })
             .unwrap_or_else(|| "Not started".to_string());
-        let card = row()
-            .key(format!("course-card-{}", id))
-            .w_full()
-            .padding(16.0)
-            .gap(16.0)
-            .radius(12.0)
-            .fill(c.card)
-            .border(1.0, c.border)
-            .child(match s.covers.get(&id) {
-                Some(image) => el()
-                    .w(84.0)
-                    .h(84.0)
-                    .radius(10.0)
-                    .clip_rounded(10.0)
-                    .pixels_fit(image.pixels(), rune::SurfaceFit::Fill),
-                None => el()
-                    .w(84.0)
-                    .h(84.0)
-                    .radius(10.0)
-                    .fill(c.accent.alpha(0.22))
-                    .center()
-                    .child(
-                        text(initial)
-                            .font(TextStyle::new(30.0, 700.0))
-                            .color(c.accent),
-                    ),
-            })
-            .child(
-                col()
-                    .grow(1.0)
-                    .gap(5.0)
-                    .child(text(title).font(TextStyle::new(17.0, 650.0)).color(c.text))
-                    .child(muted_text(meta, c.muted))
-                    .child(muted_text(time_line, c.muted))
-                    .child(muted_text(last, c.muted))
-                    .child(progress_bar(c, 360.0, course.progress_pct, c.accent))
-                    .child(
-                        row()
-                            .gap(6.0)
-                            .center_y()
-                            .child(button(
-                                c,
-                                format!("course-open-{}", id),
-                                "Open",
-                                true,
-                                move |s| s.open_course(id),
-                            ))
-                            .child(button(
-                                c,
-                                format!("course-update-{}", id),
-                                "Update Structure",
-                                false,
-                                move |s| s.start_update_scan(id),
-                            ))
-                            .child(button_tx(
-                                c,
-                                format!("course-folder-{}", id),
-                                "Open Folder",
-                                false,
-                                move |s, tx| s.open_course_folder(id, tx),
-                            ))
-                            .child(button(
-                                c,
-                                format!("course-remove-{}", id),
-                                "Remove",
-                                false,
-                                move |s| {
-                                    let title = s
-                                        .library
-                                        .iter()
-                                        .find(|course| course.id == id)
-                                        .map(|course| course.title.clone())
-                                        .unwrap_or_else(|| "this course".to_string());
-                                    s.modal = Some(Modal::RemoveCourse {
-                                        course_id: id,
-                                        title,
-                                    });
-                                },
-                            )),
-                    ),
-            );
-        content = content.child(card);
+        course_cards.push(
+            col()
+                .key(format!("course-card-{}", id))
+                .gap(3.0)
+                .motion(Spring::new(0.26, 0.0))
+                .transition(Transition::offset(0.0, 10.0).combined(Transition::opacity()))
+                .enter_delay(card_stagger.delay(index, s.library.len()))
+                .padding(10.0)
+                .radius(8.0)
+                .fill(c.card)
+                .border(1.0, c.border)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .center_y()
+                        .child(
+                            text(title)
+                                .font(TextStyle::new(14.5, 650.0))
+                                .color(c.text)
+                                .dir(Direction::Ltr)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .wrap(),
+                        )
+                        .child(button(
+                            c,
+                            format!("course-open-{}", id),
+                            "Open",
+                            true,
+                            move |s| s.open_course(id),
+                        ))
+                        .child(
+                            el().key(format!("course-menu-{}", id))
+                                .role("button")
+                                .label("Course actions")
+                                .focusable(true)
+                                .px(6.0)
+                                .py(3.0)
+                                .radius(6.0)
+                                .fill(c.card)
+                                .border(1.0, c.border)
+                                .hover(c.hover)
+                                .press(c.press)
+                                .press_scale(0.95)
+                                .child(text("⋯").font(TextStyle::new(13.0, 600.0)).color(c.text))
+                                .on_press(move |s: &mut AppState| s.toggle_library_menu(id)),
+                        ),
+                )
+                .child(muted_text(meta, c.muted))
+                .child(muted_text(format!("{time_line} · {last}"), c.muted))
+                .child(
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .child(progress_bar(c, 100.0, course.progress_pct, c.accent))
+                        .child(muted_text(format!("{}%", course.progress_pct), c.muted)),
+                ),
+        );
     }
+    content = content.child(responsive_grid(window_width, 360.0, 8.0, course_cards));
     content
 }
 
@@ -604,7 +847,7 @@ fn theme_label(s: &AppState) -> String {
 // Course page
 // --------------------------------------------------------------------------
 
-fn course_view(s: &AppState, c: Colors) -> El {
+fn course_view(s: &AppState, c: Colors, window_width: f32) -> El {
     let Some(course) = &s.course else {
         return empty_state(c, "Course not loaded");
     };
@@ -612,10 +855,12 @@ fn course_view(s: &AppState, c: Colors) -> El {
     let mut content = col()
         .key("course")
         .w_full()
+        .motion(Spring::new(0.28, 0.0))
+        .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
         .grow(1.0)
         .min_h(0.0)
-        .padding(24.0)
-        .gap(14.0)
+        .padding(14.0)
+        .gap(8.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
@@ -623,87 +868,42 @@ fn course_view(s: &AppState, c: Colors) -> El {
         row()
             .key("course-header")
             .w_full()
-            .gap(10.0)
+            .gap(8.0)
             .center_y()
             .child(button(c, "course-back", "← Library", false, |s| {
                 s.navigate(Screen::Library)
             }))
-            .child(heading(course.title.clone(), 22.0, c.text))
-            .child(el().grow(1.0))
+            .child(
+                col().grow(1.0).min_w(0.0).child(
+                    text(course.title.clone())
+                        .font(TextStyle::new(18.0, 650.0))
+                        .color(c.text)
+                        .dir(Direction::Ltr)
+                        .wrap(),
+                ),
+            )
             .child(button(
                 c,
-                "course-update",
-                "Update Structure",
+                "course-actions",
+                "Actions ▾",
                 false,
-                move |s| s.start_update_scan(course_id),
-            ))
-            .child(button_tx(
-                c,
-                "course-open-folder",
-                "Open Folder",
-                false,
-                move |s, tx| s.open_course_folder(course_id, tx),
-            ))
-            .child(button_tx(
-                c,
-                "course-export-md",
-                "Export Notes (MD)",
-                false,
-                move |_, tx| {
-                    let options = FileDialogOptions {
-                        title: "Export notes as Markdown".to_string(),
-                        file_name: Some("notes.md".to_string()),
-                        ..Default::default()
-                    };
-                    tx.save_file(options, |s: &mut AppState, result, _| match result {
-                        Ok(Some(path)) => s.export_notes_to(ExportFormat::Md, path),
-                        Ok(None) => {}
-                        Err(e) => s.toast_error(e.to_string()),
-                    });
-                },
-            ))
-            .child(button_tx(
-                c,
-                "course-export-json",
-                "Export Notes (JSON)",
-                false,
-                move |_, tx| {
-                    let options = FileDialogOptions {
-                        title: "Export notes as JSON".to_string(),
-                        file_name: Some("notes.json".to_string()),
-                        ..Default::default()
-                    };
-                    tx.save_file(options, |s: &mut AppState, result, _| match result {
-                        Ok(Some(path)) => s.export_notes_to(ExportFormat::Json, path),
-                        Ok(None) => {}
-                        Err(e) => s.toast_error(e.to_string()),
-                    });
-                },
-            ))
-            .child(button(c, "course-remove", "Remove", false, move |s| {
-                let title = s
-                    .course
-                    .as_ref()
-                    .map(|c| c.title.clone())
-                    .unwrap_or_default();
-                s.modal = Some(Modal::RemoveCourse { course_id, title });
-            })),
+                move |s| s.toggle_course_menu(),
+            )),
     );
     if let Some(description) = course
         .description
         .as_deref()
         .filter(|d| !d.trim().is_empty())
     {
-        content = content.child(label_text(description.to_string(), c.muted));
+        content = content.child(muted_text(description.to_string(), c.muted));
     }
-    content = content.child(top_nav(c, s));
 
     let total_line = match (course.total_duration_sec, course.time_progress_pct) {
         (Some(total), Some(pct)) => {
-            format!("{} total · {}% time watched", format_duration(total), pct)
+            format!("{} total · {}% watched", format_duration(total), pct)
         }
         _ => format!(
-            "{} known · {} unknown duration",
+            "{} known · {} unknown",
             format_duration(course.total_duration_sec.unwrap_or(0.0)),
             course.unknown_duration_count
         ),
@@ -711,7 +911,7 @@ fn course_view(s: &AppState, c: Colors) -> El {
     let cards = row()
         .key("course-stats")
         .w_full()
-        .gap(10.0)
+        .gap(6.0)
         .child(stat_card(
             c,
             "Watched",
@@ -730,56 +930,139 @@ fn course_view(s: &AppState, c: Colors) -> El {
         .child(stat_card(c, "Course time", total_line));
     content = content.child(cards);
 
-    for chapter in &course.chapters {
+    content = content.child(
+        row()
+            .w_full()
+            .center_y()
+            .gap(6.0)
+            .child(heading("Seasons", 13.0, c.text))
+            .child(muted_text(
+                format!(
+                    "{} season{}",
+                    course.chapters.len(),
+                    if course.chapters.len() == 1 { "" } else { "s" }
+                ),
+                c.muted,
+            )),
+    );
+
+    let chapter_stagger = Stagger::new(0.035);
+    let mut season_cards = Vec::new();
+    for (chapter_index, chapter) in course.chapters.iter().enumerate() {
         let chapter_id = chapter.id;
-        let collapsed = s.collapsed_chapters.contains(&chapter_id);
-        let title = chapter.title.clone();
+        let selected = s.selected_chapter == Some(chapter_id);
+        let (badge, clean_title) = chapter_label_parts(&chapter.title, chapter_index);
         let duration = format_duration(chapter.duration_sec as f64);
         let count = chapter.videos.len();
-        content = content.child(
-            row()
-                .key(format!("chapter-header-{}", chapter_id))
-                .w_full()
-                .px(12.0)
-                .py(9.0)
-                .radius(9.0)
-                .fill(c.card)
-                .border(1.0, c.border)
-                .center_y()
-                .gap(10.0)
-                .child(
-                    el().key(format!("chapter-toggle-{}", chapter_id))
-                        .role("button")
-                        .label(format!(
-                            "{} {}",
-                            if collapsed { "Expand" } else { "Collapse" },
-                            title
-                        ))
-                        .focusable(true)
-                        .grow(1.0)
-                        .child(
-                            text(format!("{}  {}", if collapsed { "▸" } else { "▾" }, title))
-                                .font(TextStyle::new(14.0, 600.0))
-                                .color(c.text),
-                        )
-                        .on_press(move |s: &mut AppState| {
-                            if !s.collapsed_chapters.remove(&chapter_id) {
-                                s.collapsed_chapters.insert(chapter_id);
-                            }
-                        }),
+        let completed_count = chapter.videos.iter().filter(|v| v.completed).count();
+        let chapter_pct = if count > 0 {
+            ((completed_count as f64 / count as f64) * 100.0).round() as i64
+        } else {
+            0
+        };
+        season_cards.push(
+            col()
+                .key(format!("chapter-toggle-{}", chapter_id))
+                .gap(6.0)
+                .padding(10.0)
+                .radius(10.0)
+                .fill(if selected {
+                    c.accent.alpha(0.12)
+                } else {
+                    c.card
+                })
+                .border(
+                    if selected { 1.5 } else { 1.0 },
+                    if selected { c.accent } else { c.border },
                 )
-                .child(muted_text(
-                    format!(
-                        "{count} video{} · {duration}",
-                        if count == 1 { "" } else { "s" }
-                    ),
-                    c.muted,
-                )),
+                .motion(Spring::new(0.24, 0.0))
+                .transition(Transition::offset(0.0, 10.0).combined(Transition::opacity()))
+                .enter_delay(chapter_stagger.delay(chapter_index, course.chapters.len()))
+                .hover(if selected {
+                    c.accent.alpha(0.16)
+                } else {
+                    c.hover
+                })
+                .press(c.press)
+                .press_scale(0.985)
+                .role("button")
+                .label(format!("Select season {}", clean_title))
+                .focusable(true)
+                .on_press(move |s: &mut AppState| s.select_chapter(chapter_id))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(7.0)
+                        .center_y()
+                        .child(
+                            el().min_w(30.0)
+                                .h(24.0)
+                                .px(6.0)
+                                .radius(6.0)
+                                .fill(if selected {
+                                    c.accent
+                                } else {
+                                    c.accent.alpha(0.16)
+                                })
+                                .center()
+                                .child(
+                                    text(badge)
+                                        .font(TextStyle::new(11.5, 700.0))
+                                        .color(if selected { c.accent_text } else { c.accent }),
+                                ),
+                        )
+                        .child(
+                            text(clean_title)
+                                .font(TextStyle::new(13.5, 600.0))
+                                .color(c.text)
+                                .dir(Direction::Ltr)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .wrap(),
+                        )
+                        .child(
+                            text(if selected { "●" } else { "›" })
+                                .font(TextStyle::new(12.0, 600.0))
+                                .color(if selected { c.accent } else { c.muted }),
+                        ),
+                )
+                .child(
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .child(progress_bar(
+                            c,
+                            80.0,
+                            chapter_pct,
+                            if chapter_pct >= 100 {
+                                c.success
+                            } else {
+                                c.accent
+                            },
+                        ))
+                        .child(muted_text(
+                            format!("{completed_count}/{count} · {duration}"),
+                            c.muted,
+                        )),
+                ),
         );
-        if collapsed {
-            continue;
-        }
-        for video in &chapter.videos {
+    }
+    content = content.child(responsive_grid(window_width, 320.0, 8.0, season_cards));
+
+    if let Some(selected_id) = s.selected_chapter
+        && let Some((selected_index, chapter)) = course
+            .chapters
+            .iter()
+            .enumerate()
+            .find(|(_, chapter)| chapter.id == selected_id)
+    {
+        let (badge, clean_title) = chapter_label_parts(&chapter.title, selected_index);
+        let duration = format_duration(chapter.duration_sec as f64);
+        let count = chapter.videos.len();
+        let completed_count = chapter.videos.iter().filter(|v| v.completed).count();
+        let mut video_cards = Vec::new();
+        let video_stagger = Stagger::new(0.02);
+        for (video_index, video) in chapter.videos.iter().enumerate() {
             let id = video.id;
             let title = video.title.clone();
             let duration = video
@@ -793,60 +1076,127 @@ fn course_view(s: &AppState, c: Colors) -> El {
             };
             let completed = video.completed;
             let resource_kinds = video.resource_kinds.clone();
-            let mut vrow = row()
-                .key(format!("video-row-{}", id))
+            let mut bottom = row()
                 .w_full()
-                .px(12.0)
-                .py(8.0)
-                .gap(10.0)
-                .radius(8.0)
-                .fill(c.card.alpha(0.55))
+                .gap(5.0)
                 .center_y()
-                .child(
-                    el().key(format!("video-open-{}", id))
-                        .role("button")
-                        .label(format!("Open {}", title))
-                        .focusable(true)
-                        .grow(1.0)
-                        .gap(8.0)
-                        .center_y()
-                        .child(
-                            text(if completed { "✓" } else { "▶" })
-                                .font(type_::BODY)
-                                .color(if completed { c.success } else { c.muted }),
-                        )
-                        .child(text(title).font(TextStyle::new(13.5, 500.0)).color(c.text))
-                        .on_press(move |s: &mut AppState| s.open_video(id)),
-                )
-                .child(muted_text(format!("{pct}%"), c.muted))
                 .child(progress_bar(
                     c,
-                    120.0,
+                    58.0,
                     pct,
                     if completed { c.success } else { c.accent },
                 ))
-                .child(muted_text(duration, c.muted));
+                .child(muted_text(format!("{pct}%"), c.muted))
+                .child(el().grow(1.0));
             for kind in resource_kinds {
-                vrow = vrow.child(
-                    el().px(5.0).py(1.0).radius(4.0).fill(c.track).child(
+                bottom = bottom.child(
+                    el().px(4.0).py(1.0).radius(3.0).fill(c.track).child(
                         text(kind_short(&kind))
                             .font(TextStyle::new(9.5, 600.0))
                             .color(c.muted),
                     ),
                 );
             }
-            vrow = vrow.child(tiny_button(
+            bottom = bottom.child(tiny_button(
                 c,
                 format!("video-complete-{}", id),
-                if completed {
-                    "Mark unfinished"
-                } else {
-                    "Mark completed"
-                },
+                if completed { "Uncomplete" } else { "Complete" },
                 move |s| s.toggle_complete(id),
             ));
-            content = content.child(vrow);
+            video_cards.push(
+                col()
+                    .key(format!("video-row-{}", id))
+                    .gap(5.0)
+                    .padding(8.0)
+                    .radius(8.0)
+                    .fill(c.bg.alpha(0.38))
+                    .border(1.0, c.border)
+                    .motion(Spring::new(0.22, 0.0))
+                    .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
+                    .enter_delay(video_stagger.delay(video_index, chapter.videos.len()))
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(6.0)
+                            .center_y()
+                            .child(
+                                el().key(format!("video-open-{}", id))
+                                    .role("button")
+                                    .label(format!("Open {}", title))
+                                    .focusable(true)
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .gap(6.0)
+                                    .center_y()
+                                    .px(3.0)
+                                    .py(2.0)
+                                    .radius(4.0)
+                                    .hover(c.hover)
+                                    .press(c.press)
+                                    .child(
+                                        text(if completed { "✓" } else { "▶" })
+                                            .font(type_::BODY)
+                                            .color(if completed { c.success } else { c.muted }),
+                                    )
+                                    .child(
+                                        text(title)
+                                            .font(TextStyle::new(12.5, 500.0))
+                                            .color(c.text)
+                                            .dir(Direction::Ltr)
+                                            .wrap(),
+                                    )
+                                    .on_press(move |s: &mut AppState| s.open_video(id)),
+                            )
+                            .child(muted_text(duration, c.muted)),
+                    )
+                    .child(bottom),
+            );
         }
+        content = content.child(
+            col()
+                .key("selected-season")
+                .w_full()
+                .gap(8.0)
+                .padding(10.0)
+                .radius(10.0)
+                .fill(c.card)
+                .border(1.0, c.border)
+                .motion(Spring::new(0.26, 0.0))
+                .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(7.0)
+                        .center_y()
+                        .child(
+                            el().min_w(30.0)
+                                .h(24.0)
+                                .px(6.0)
+                                .radius(6.0)
+                                .fill(c.accent.alpha(0.16))
+                                .center()
+                                .child(
+                                    text(badge)
+                                        .font(TextStyle::new(11.5, 700.0))
+                                        .color(c.accent),
+                                ),
+                        )
+                        .child(
+                            text(clean_title)
+                                .font(TextStyle::new(14.0, 650.0))
+                                .color(c.text)
+                                .dir(Direction::Ltr)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .wrap(),
+                        )
+                        .child(muted_text(
+                            format!("{completed_count}/{count} videos · {duration}"),
+                            c.muted,
+                        )),
+                )
+                .child(responsive_grid(window_width, 290.0, 7.0, video_cards)),
+        );
     }
     let _ = course_id;
     content
@@ -855,16 +1205,18 @@ fn course_view(s: &AppState, c: Colors) -> El {
 fn stat_card(c: Colors, title: &'static str, value: String) -> El {
     col()
         .key(format!("stat-{}", title.to_lowercase().replace(' ', "-")))
-        .w(190.0)
-        .padding(13.0)
-        .gap(4.0)
-        .radius(10.0)
+        .motion(Spring::new(0.24, 0.0))
+        .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
+        .w(170.0)
+        .padding(10.0)
+        .gap(2.0)
+        .radius(8.0)
         .fill(c.card)
         .border(1.0, c.border)
         .child(text(title).font(type_::LABEL).color(c.muted))
         .child(
             text(value)
-                .font(TextStyle::new(18.0, 650.0))
+                .font(TextStyle::new(15.0, 650.0))
                 .color(c.text)
                 .wrap(),
         )
@@ -919,7 +1271,7 @@ fn player_view(s: &AppState, c: Colors, dark: bool) -> El {
         .shrink()
         .min_w(0.0)
         .min_h(0.0)
-        .gap(10.0);
+        .gap(7.0);
     left = left.child(
         row()
             .gap(8.0)
@@ -927,7 +1279,12 @@ fn player_view(s: &AppState, c: Colors, dark: bool) -> El {
             .child(button(c, "player-back", "← Back", false, |s| {
                 s.leave_player()
             }))
-            .child(heading(title, 20.0, c.text))
+            .child(
+                text(title)
+                    .font(TextStyle::new(16.0, 650.0))
+                    .color(c.text)
+                    .dir(Direction::Ltr),
+            )
             .child(el().grow(1.0))
             .child(tiny_button(
                 c,
@@ -944,7 +1301,7 @@ fn player_view(s: &AppState, c: Colors, dark: bool) -> El {
     let mut video_area = el()
         .key("video-wrap")
         .w_full()
-        .h(420.0)
+        .h(360.0)
         .radius(10.0)
         .fill(Color::BLACK);
     if let Some(player) = &s.player {
@@ -967,8 +1324,8 @@ fn player_view(s: &AppState, c: Colors, dark: bool) -> El {
         video_area = video_area.child(
             col()
                 .key("subtitle-overlay")
-                .absolute(20.0, 320.0)
-                .w(720.0)
+                .absolute(16.0, 250.0)
+                .w(540.0)
                 .center()
                 .padding(8.0)
                 .radius(6.0)
@@ -989,13 +1346,13 @@ fn player_view(s: &AppState, c: Colors, dark: bool) -> El {
         .label("Playback position")
         .range_value(time, 0.0, total.max(0.001))
         .a11y_value(format!("{} / {}", format_clock(time), format_clock(total)))
-        .w(360.0)
-        .h(18.0)
-        .radius(9.0)
+        .w(280.0)
+        .h(16.0)
+        .radius(8.0)
         .fill(c.track)
         .on_set_value(|s: &mut AppState, value, _| s.seek_to(value))
         .on_drag(|s: &mut AppState, d: &mut rune::Drag, tx: &mut Tx| {
-            let fraction = ((d.x - 8.0) / (360.0 - 16.0)).clamp(0.0, 1.0) as f64;
+            let fraction = ((d.x - 8.0) / (280.0 - 16.0)).clamp(0.0, 1.0) as f64;
             match d.phase {
                 rune::Phase::Down | rune::Phase::Move => {
                     s.seek_fraction(fraction, false);
@@ -1009,16 +1366,16 @@ fn player_view(s: &AppState, c: Colors, dark: bool) -> El {
             }
         })
         .child(
-            el().h(18.0)
-                .radius(9.0)
+            el().h(16.0)
+                .radius(8.0)
                 .fill(c.accent)
-                .w(((pct as f32 / 100.0) * 360.0).max(2.0)),
+                .w(((pct as f32 / 100.0) * 280.0).max(2.0)),
         );
 
     let controls_primary = row()
         .key("player-controls")
         .w_full()
-        .gap(8.0)
+        .gap(6.0)
         .center_y()
         .child(button(
             c,
@@ -1045,7 +1402,7 @@ fn player_view(s: &AppState, c: Colors, dark: bool) -> El {
     let controls_secondary = row()
         .key("player-controls-2")
         .w_full()
-        .gap(8.0)
+        .gap(6.0)
         .center_y()
         .child(button(c, "speed", format!("{rate}x"), false, |s| {
             s.cycle_speed()
@@ -1091,11 +1448,11 @@ fn player_view(s: &AppState, c: Colors, dark: bool) -> El {
 
     let side = col()
         .key("player-side")
-        .w(400.0)
+        .w(330.0)
         .h_full()
         .min_h(0.0)
-        .gap(8.0)
-        .padding(12.0)
+        .gap(6.0)
+        .padding(8.0)
         .radius(10.0)
         .fill(c.card)
         .border(1.0, c.border);
@@ -1142,7 +1499,7 @@ fn player_view(s: &AppState, c: Colors, dark: bool) -> El {
         .w_full()
         .h_full()
         .padding(16.0)
-        .gap(14.0)
+        .gap(10.0)
         .child(left)
         .child(side)
 }
@@ -1163,7 +1520,7 @@ fn notes_tab(s: &AppState, c: Colors, kit: &Kit, time: f64, _playing: bool) -> E
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .gap(8.0)
+        .gap(6.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
@@ -1182,9 +1539,9 @@ fn notes_tab(s: &AppState, c: Colors, kit: &Kit, time: f64, _playing: bool) -> E
         let editor = col()
             .key("note-editor")
             .w_full()
-            .gap(6.0)
-            .padding(10.0)
-            .radius(9.0)
+            .gap(4.0)
+            .padding(8.0)
+            .radius(7.0)
             .fill(c.bg)
             .border(1.0, c.border);
         let stamp = s
@@ -1287,7 +1644,7 @@ fn notes_tab(s: &AppState, c: Colors, kit: &Kit, time: f64, _playing: bool) -> E
                                     }
                                 },
                             ))
-                            .child(text(title).font(TextStyle::new(13.0, 600.0)).color(c.text))
+                            .child(text(title).font(TextStyle::new(12.5, 600.0)).color(c.text))
                             .child(el().grow(1.0))
                             .child(tiny_button(
                                 c,
@@ -1362,7 +1719,7 @@ fn resources_tab(s: &AppState, c: Colors) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .gap(7.0)
+        .gap(5.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
@@ -1511,10 +1868,12 @@ fn stats_view(s: &AppState, c: Colors, dark: bool) -> El {
     let mut content = col()
         .key("stats")
         .w_full()
+        .motion(Spring::new(0.28, 0.0))
+        .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
         .grow(1.0)
         .min_h(0.0)
-        .padding(24.0)
-        .gap(14.0)
+        .padding(14.0)
+        .gap(8.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
@@ -1522,12 +1881,12 @@ fn stats_view(s: &AppState, c: Colors, dark: bool) -> El {
         row()
             .gap(12.0)
             .center_y()
-            .child(heading("Statistics", 24.0, c.text))
+            .child(heading("Statistics", 18.0, c.text))
             .child(el().grow(1.0))
             .child(top_nav(c, s)),
     );
     let tabs = row()
-        .gap(6.0)
+        .gap(4.0)
         .child(stats_tab(
             c,
             "stats-daily",
@@ -1573,7 +1932,7 @@ fn stats_view(s: &AppState, c: Colors, dark: bool) -> El {
     content = content.child(
         row()
             .key("stats-cards")
-            .gap(10.0)
+            .gap(6.0)
             .child(stat_card(
                 c,
                 "Total watch time",
@@ -1612,17 +1971,17 @@ fn stats_view(s: &AppState, c: Colors, dark: bool) -> El {
             col()
                 .key("stats-series-card")
                 .w_full()
-                .padding(14.0)
-                .radius(10.0)
+                .padding(10.0)
+                .radius(8.0)
                 .fill(c.card)
                 .border(1.0, c.border)
-                .gap(8.0)
+                .gap(6.0)
                 .child(heading(
                     format!(
                         "Watch time — {}",
                         capitalize(&format!("{:?}", s.stats_granularity).to_lowercase())
                     ),
-                    14.0,
+                    12.5,
                     c.text,
                 ))
                 .child(
@@ -1630,7 +1989,7 @@ fn stats_view(s: &AppState, c: Colors, dark: bool) -> El {
                         .label("Watch time")
                         .labels(labels)
                         .series("Watch time", values)
-                        .height(190.0)
+                        .height(145.0)
                         .format(|v| format_duration(v as f64))
                         .build(&kit),
                 ),
@@ -1646,12 +2005,12 @@ fn stats_view(s: &AppState, c: Colors, dark: bool) -> El {
             col()
                 .key("stats-courses-card")
                 .w_full()
-                .padding(14.0)
-                .radius(10.0)
+                .padding(10.0)
+                .radius(8.0)
                 .fill(c.card)
                 .border(1.0, c.border)
-                .gap(8.0)
-                .child(heading("Time by course", 14.0, c.text))
+                .gap(6.0)
+                .child(heading("Time by course", 12.5, c.text))
                 .child(
                     BarChart::new("stats-by-course")
                         .label("Time by course")
@@ -1672,12 +2031,12 @@ fn stats_view(s: &AppState, c: Colors, dark: bool) -> El {
             col()
                 .key("stats-progress-card")
                 .w_full()
-                .padding(14.0)
-                .radius(10.0)
+                .padding(10.0)
+                .radius(8.0)
                 .fill(c.card)
                 .border(1.0, c.border)
-                .gap(8.0)
-                .child(heading("Course completion", 14.0, c.text))
+                .gap(6.0)
+                .child(heading("Course completion", 12.5, c.text))
                 .child(
                     BarChart::new("stats-progress")
                         .label("Course completion")
@@ -1709,10 +2068,12 @@ fn settings_view(s: &AppState, c: Colors) -> El {
     let mut content = col()
         .key("settings")
         .w_full()
+        .motion(Spring::new(0.28, 0.0))
+        .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
         .grow(1.0)
         .min_h(0.0)
-        .padding(24.0)
-        .gap(14.0)
+        .padding(14.0)
+        .gap(8.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
@@ -1720,7 +2081,7 @@ fn settings_view(s: &AppState, c: Colors) -> El {
         row()
             .gap(12.0)
             .center_y()
-            .child(heading("Settings", 24.0, c.text))
+            .child(heading("Settings", 18.0, c.text))
             .child(el().grow(1.0))
             .child(top_nav(c, s)),
     );
@@ -1899,6 +2260,28 @@ fn settings_view(s: &AppState, c: Colors) -> El {
     content
 }
 
+fn chapter_label_parts(title: &str, index: usize) -> (String, String) {
+    let trimmed = title.trim();
+    let digits_end = trimmed
+        .char_indices()
+        .take_while(|(_, ch)| {
+            ch.is_ascii_digit() || matches!(ch, '\u{06F0}'..='\u{06F9}' | '\u{0660}'..='\u{0669}')
+        })
+        .map(|(i, ch)| i + ch.len_utf8())
+        .last();
+    if let Some(end) = digits_end {
+        let rest = trimmed[end..]
+            .trim_start_matches(|ch: char| {
+                ch.is_whitespace() || matches!(ch, '-' | '–' | '—' | ':' | '.' | ')' | '(')
+            })
+            .trim();
+        if !rest.is_empty() {
+            return (trimmed[..end].to_string(), rest.to_string());
+        }
+    }
+    (format!("{:02}", index + 1), trimmed.to_string())
+}
+
 fn kind_short(kind: &str) -> &'static str {
     match kind {
         "subtitle" => "SUB",
@@ -1925,12 +2308,12 @@ fn section(c: Colors, title: &'static str) -> El {
             title.to_lowercase().replace(' ', "-")
         ))
         .w_full()
-        .padding(16.0)
-        .gap(8.0)
-        .radius(10.0)
+        .padding(11.0)
+        .gap(6.0)
+        .radius(8.0)
         .fill(c.card)
         .border(1.0, c.border)
-        .child(heading(title, 15.0, c.text))
+        .child(heading(title, 13.0, c.text))
 }
 
 // --------------------------------------------------------------------------
@@ -2105,22 +2488,24 @@ fn modal_view(s: &AppState, c: Colors, dark: bool, modal: &Modal) -> El {
 fn sheet_with_actions(c: Colors, title: &str, body: El, actions: El) -> El {
     col()
         .key("modal-sheet")
-        .w(640.0)
-        .max_h(580.0)
-        .padding(20.0)
-        .gap(12.0)
-        .radius(12.0)
+        .motion(Spring::new(0.26, 0.0))
+        .transition(Transition::offset(0.0, 12.0).combined(Transition::opacity()))
+        .w(560.0)
+        .max_h(540.0)
+        .padding(14.0)
+        .gap(10.0)
+        .radius(10.0)
         .fill(c.card)
         .border(1.0, c.border)
         .role("dialog")
         .label(title.to_string())
         .modal(true, |s: &mut AppState| s.modal = None)
-        .child(heading(title.to_string(), 18.0, c.text))
+        .child(heading(title.to_string(), 16.0, c.text))
         .child(
             col()
                 .key("modal-body")
-                .w(600.0)
-                .max_h(380.0)
+                .w(520.0)
+                .max_h(340.0)
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })

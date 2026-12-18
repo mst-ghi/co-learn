@@ -33,6 +33,11 @@ fn scene_player(s: &mut AppState) {
     }
 }
 
+fn scene_course_menu(s: &mut AppState) {
+    scene_course(s);
+    s.toggle_course_menu();
+}
+
 fn scene_stats(s: &mut AppState) {
     s.navigate(Screen::Stats);
 }
@@ -46,6 +51,7 @@ fn main() {
         scenes: &[
             ("library", scene_library),
             ("course", scene_course),
+            ("course-menu", scene_course_menu),
             ("player", scene_player),
             ("stats", scene_stats),
             ("settings", scene_settings),
@@ -61,7 +67,7 @@ fn main() {
         ..AppSpec::new("Co Learn", (1280.0, 800.0), co_learn::app::init, view)
     };
     App::new(spec)
-        .titlebar(Titlebar::new(44.0).controls(false))
+        .titlebar(Titlebar::new(36.0).controls(false))
         .on_close_request(on_close_request)
         .on_close(on_close)
         .run();

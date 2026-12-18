@@ -79,9 +79,19 @@ fn headless_ui_course_and_library_flow() {
         },
     );
     rt.frame(0.0);
-    assert!(rt.find("course-update").is_some(), "course header renders");
-    assert!(rt.find("course-open-folder").is_some());
-    assert!(rt.find("chapter-toggle-").is_none());
+    assert!(rt.find("course-actions").is_some(), "course header renders");
+    let (ax, ay) = rt.find("course-actions").unwrap();
+    rt.pointer_down(ax, ay);
+    rt.pointer_up(ax, ay);
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(
+        rt.find("menu-update-course").is_some(),
+        "actions menu opens"
+    );
+    assert!(rt.find("menu-open-folder").is_some());
+    assert!(rt.find("menu-remove-course").is_some());
     // Navigate back to the library.
     rt.update(|s, _| s.navigate(Screen::Library));
     rt.frame(1.0 / 60.0);
@@ -92,6 +102,10 @@ fn headless_ui_course_and_library_flow() {
     assert!(
         rt.find(&format!("course-open-{course_id}")).is_some(),
         "course card action renders"
+    );
+    assert!(
+        rt.find(&format!("course-menu-{course_id}")).is_some(),
+        "course card menu trigger renders"
     );
 }
 

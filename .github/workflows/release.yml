@@ -90,6 +90,35 @@ jobs:
           rune bundle --format deb --out-dir dist
           rune bundle --format appimage --out-dir dist
 
+      - name: Locate makeappx (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $roots = @(
+            "${env:ProgramFiles(x86)}\Windows Kits\10\bin",
+            "$env:ProgramFiles\Windows Kits\10\bin"
+          )
+          $tool = $null
+          foreach ($root in $roots) {
+            if (Test-Path $root) {
+              $tool = Get-ChildItem -Path $root -Filter makeappx.exe -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match '\\x64\\makeappx\.exe$' } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1
+              if ($tool) { break }
+            }
+          }
+          if (-not $tool) {
+            $tool = Get-ChildItem -Path "${env:ProgramFiles(x86)}" -Filter makeappx.exe -Recurse -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match '\\x64\\makeappx\.exe$' } |
+              Select-Object -First 1
+          }
+          if (-not $tool) {
+            throw "makeappx.exe was not found on the runner"
+          }
+          Write-Host "Using $($tool.FullName)"
+          Split-Path $tool.FullName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Bundle (Windows)
         if: runner.os == 'Windows'
         run: |

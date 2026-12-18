@@ -1,6 +1,6 @@
 # Testing
 
-Co Learn has no JavaScript test runner. All tests are Rust (`cargo test`), including service integration tests, PDF rendering, and Rune headless UI smoke tests. The current suite is roughly **38 tests** across unit and integration targets.
+Co Learn has no JavaScript test runner. All tests are Rust (`cargo test`), including service integration tests, PDF rendering, and Rune headless UI smoke tests. The current suite is **41 tests** (29 unit, 1 PDF, 7 service, 4 headless Rune UI).
 
 ## Running tests
 
@@ -13,7 +13,7 @@ cargo test --test pdf_tests                  # PDFium render test
 cargo test headless_ui_course_and_library_flow -- --nocapture
 ```
 
-CI runs formatting, clippy, and the full workspace test suite (see [Packaging and Release](Packaging-and-Release.md)).
+CI runs formatting, clippy, and the full workspace test suite, then builds release bundles and (on tags) publishes a signed update manifest (see [Packaging and Release](Packaging-and-Release.md)).
 
 ## Test suite map
 
@@ -27,16 +27,17 @@ CI runs formatting, clippy, and the full workspace test suite (see [Packaging an
 | `security.rs` | `resolve_within` safe/escape/symlink cases, note HTML sanitization (`script`, dangerous links), external URL validation |
 | `scanner.rs` | Basic folder scan (chapters, videos, resources, virtual chapter), subtitle primacy/order, dataset ordering and validation, invalid dataset fallback, undeclared natural sorting, nested-video warnings |
 | `app.rs` | Embedded logo/default banner decode and dimensions (`embedded_image_assets_decode`) |
+| `updater.rs` | Update config validation and required Ed25519 trust policy, progress percentage/byte formatting, update prompt mapping |
 
 ### Integration tests (`tests/`)
 
 | File | Focus |
 | --- | --- |
 | `tests/service_tests.rs` | `scan_course_folder`/confirm/list/course detail; update structure preserving progress and removing deleted files; progress clamping, sessions, completion rules; subtitles/text/notes/bookmarks/export; stats buckets/weekly/streak/series; settings validation, backup/restore; stale open sessions cleaned on startup |
-| `tests/ui_smoke.rs` | Headless Rune flows: course/library with scan modal + cover/banner rendering; player open, auto-play state, drawer opening with notes, subtitles; PDF modal via real minimal PDF, resource preview, settings/stats screens |
+| `tests/ui_smoke.rs` | Headless Rune flows: course/library with scan modal + cover/banner rendering; player open, auto-play state, drawer opening with notes, subtitles; PDF modal via real minimal PDF, resource preview, settings/stats screens; Settings → Updates status/progress, Ready install action, Update Ready confirmation modal, and Disabled state |
 | `tests/pdf_tests.rs` | PDFium loads the bundled Linux library and renders a minimal PDF page to RGBA |
 
-Integration tests use `tempfile::tempdir()` for data/courses, `AppPaths::new(data, cache, logs)`, and `open_with_paths` so they never touch a user's real library. `tests/ui_smoke.rs` sets up `AppState` via `open_with_paths` + `setup(&mut state, Arc::new(|| {}))`, then builds a Rune `Runtime` with `Env { system_dark, scale }` and drives actions/pointer events. It also verifies the course cover from a `course.json` dataset is detected and loaded.
+Integration tests use `tempfile::tempdir()` for data/courses, `AppPaths::new(data, cache, logs)`, and `open_with_paths` so they never touch a user's real library. `tests/ui_smoke.rs` sets up `AppState` via `open_with_paths` + `setup(&mut state, Arc::new(|| {}))`, then builds a Rune `Runtime` with `Env { system_dark, scale }` and drives actions/pointer events. Because no app handle is attached, the updater stays `Disabled` in tests and no network worker starts; updater tests never make network requests. Tests also verify the course cover from a `course.json` dataset is detected and loaded.
 
 ### Headless UI test pattern
 
@@ -79,7 +80,7 @@ Choose the lowest-cost layer that proves the behavior:
 Guidelines:
 
 - No test should depend on the developer's home directory, real courses, or real database.
-- Avoid timing sleeps; headless tests use deterministic frames and virtual time.
+- Avoid timing sleeps; headless tests use deterministic frames and virtual time. Updater tests must not touch the network, real signing keys, or real app data.
 - Test error paths and edge cases, not only happy paths (invalid dataset, path escapes, malformed subtitles, newer DB, oversized PDFs, deleted files on rescan, seek jumps in progress).
 - Include Persian/Arabic text cases when touching sorting, subtitles, or bidi UI.
 
@@ -110,7 +111,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-plus `rune check` after installing the pinned Rune CLI, then builds release binaries and bundles. A PR should pass the three cargo commands locally before review.
+plus `rune check` after installing the pinned Rune CLI, then builds release binaries and bundles. On tag pushes, a separate publish job downloads both platform artifacts, installs pinned `rune-update-sign`, signs `latest.json` with the `UPDATE_SIGNING_KEY` secret, and creates the GitHub Release. A PR should pass the three cargo commands locally before review.
 
 ## Definition of done for tests
 
@@ -118,6 +119,6 @@ plus `rune check` after installing the pinned Rune CLI, then builds release bina
 - [ ] Error paths and boundary values are covered where relevant.
 - [ ] `cargo fmt --check` passes.
 - [ ] `cargo clippy --all-targets -- -D warnings` passes.
-- [ ] `cargo test` passes entirely (no ignored failures).
+- [ ] `cargo test` passes entirely (no ignored failures); updater tests use no network or real secrets.
 - [ ] UI changes were inspected via headless snapshot(s) in dark/light and relevant window sizes.
 - [ ] Wiki/README/AGENTS updated if behavior or developer workflow changed.

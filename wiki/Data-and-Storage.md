@@ -1,6 +1,6 @@
 # Data and Storage
 
-Co Learn keeps all persistent state in a local SQLite database plus a small subtitle cache. Course folders are treated as read-only inputs.
+Co Learn keeps all persistent state in a local SQLite database plus small subtitle and update caches plus updater metadata. Course folders are treated as read-only inputs. Updater state/caches are plain files, not SQLite schema.
 
 ## App directories
 
@@ -8,13 +8,13 @@ Paths come from `rune::dirs::AppDirs::new("co-learn")`:
 
 | Directory | Contents |
 | --- | --- |
-| App data | `co-learn.db`, `co-learn.db.bak` (saved before restore), `co-learn.db.restore` (staged restore, applied on restart) |
-| App cache | `subtitles/<sha256(path|mtime_ms|size_bytes)>.vtt` |
+| App data | `co-learn.db`, `co-learn.db.bak` (saved before restore), `co-learn.db.restore` (staged restore, applied on restart), `updater-store.json` (updater sequence/ready state) |
+| App cache | `subtitles/<sha256(path|mtime_ms|size_bytes)>.vtt`, `updates/` (verified staged update payloads) |
 | App logs | application logs directory |
 
 Fallback when AppDirs is unavailable: `.co-learn/data`, `.co-learn/cache`, `.co-learn/logs` under the current working directory.
 
-`AppPaths` (in `service.rs`) exposes `db_path()`, `backup_path()`, `restore_staging_path()`, and `subtitle_cache_dir()`. Settings displays the resolved database path read-only.
+`AppPaths` (in `service.rs`) exposes `db_path()`, `backup_path()`, `restore_staging_path()`, and `subtitle_cache_dir()`, plus public `data_dir`/`cache_dir`/`log_dir` used by the updater for `updater-store.json` and `updates/`. Settings displays the resolved database path read-only.
 
 ## SQLite configuration
 

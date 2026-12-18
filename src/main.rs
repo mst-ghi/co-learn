@@ -1,7 +1,10 @@
 #![forbid(unsafe_code)]
 
 use co_learn::app::Screen;
-use co_learn::app::{AppState, on_close, on_close_request, on_key, on_key_capture, poll, setup};
+use co_learn::app::{
+    AppState, init_with_handle, on_close, on_close_request, on_key, on_key_capture, on_quit,
+    on_quit_request_with_reason, poll, setup,
+};
 use co_learn::ui::view;
 use rune::{App, AppSpec, Titlebar};
 
@@ -48,17 +51,35 @@ fn scene_settings(s: &mut AppState) {
 
 fn main() {
     #[cfg(windows)]
-    rune_update::win_install::run_if_asked_with_product(
-        || {
-            Some(rune_update::win_install::ProductSpec::new(
+    {
+        let product = || {
+            rune_update::win_install::ProductSpec::new(
                 "Co Learn",
                 "co-learn",
                 "co-learn.exe",
                 env!("CARGO_PKG_VERSION"),
-            ))
-        },
-        || rune::dirs::AppDirs::new("co-learn").map(|d| d.data().to_path_buf()),
-    );
+            )
+        };
+        rune_update::win_install::run_if_asked_with_product(
+            || Some(product()),
+            || rune::dirs::AppDirs::new("co-learn").map(|d| d.data().to_path_buf()),
+        );
+        rune_update::windows::run_if_asked_with(|| {
+            rune_update::windows::supervisor::SupervisorConfig {
+                product: Some(product()),
+                ..Default::default()
+            }
+        });
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let config = co_learn::updater::base_config();
+        let linux_config = rune_update::linux::LinuxUpdateConfig::from_updater(&config);
+        rune_update::linux::run_if_asked_with_config(
+            || rune::dirs::AppDirs::new("co-learn").map(|d| d.data().to_path_buf()),
+            &linux_config,
+        );
+    }
     let _ = rune::set_app_icon(include_bytes!("../assets/logo/colearn-logo.png"));
     let spec = AppSpec::<AppState> {
         scenes: &[
@@ -79,10 +100,13 @@ fn main() {
         on_key: Some(on_key),
         ..AppSpec::new("Co Learn", (1280.0, 800.0), co_learn::app::init, view)
     };
-    App::new(spec)
+    let app = App::new(spec)
         .on_key_capture(on_key_capture)
         .titlebar(Titlebar::new(36.0).controls(false))
         .on_close_request(on_close_request)
         .on_close(on_close)
-        .run();
+        .on_quit_request_with_reason(on_quit_request_with_reason)
+        .on_quit(on_quit);
+    let app_handle = app.handle();
+    app.init(move || init_with_handle(app_handle)).run();
 }

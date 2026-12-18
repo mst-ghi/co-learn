@@ -9,22 +9,21 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  build:
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-22.04
-            formats: "deb,appimage"
             artifact_glob: |
               dist/*.deb
               dist/*.AppImage
               dist/*.bundle.json
           - os: windows-latest
-            formats: "win-setup,msix"
             artifact_glob: |
               dist/*.msix
               dist/*.exe
+              dist/*.zip
               dist/*.bundle.json
     runs-on: ${{ matrix.os }}
     steps:
@@ -87,8 +86,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           mkdir -p dist
-          rune bundle --format deb --out-dir dist
-          rune bundle --format appimage --out-dir dist
+          rune bundle --format deb,appimage --out-dir dist
 
       - name: Locate makeappx (Windows)
         if: runner.os == 'Windows'
@@ -123,16 +121,72 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           mkdir dist
-          rune bundle --format win-setup --out-dir dist
-          rune bundle --format msix --out-dir dist
+          rune bundle --format win-setup,msix,win-zip --out-dir dist
 
       - uses: actions/upload-artifact@v4
         with:
           name: co-learn-${{ runner.os }}
           path: ${{ matrix.artifact_glob }}
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: co-learn-Linux
+          path: dist/linux
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: co-learn-Windows
+          path: dist/windows
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install rune-update-sign (pinned revision)
+        run: cargo install --git https://github.com/anomalyco/rune --rev ebedb253f7053833a1dc6d0c00513977654bf944 rune-update --bin rune-update-sign --features manifest-sign --locked
+
+      - name: Build signed update manifest
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "UPDATE_SIGNING_KEY repository secret is required" >&2
+            exit 1
+          fi
+          VERSION="${GITHUB_REF_NAME#v}"
+          BASE="https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}"
+          rune-update-sign manifest \
+            --app co-learn \
+            --artifact co-learn \
+            --channel stable \
+            --version "$VERSION" \
+            --sequence "${{ github.run_number }}" \
+            --from-bundle "dist/linux/co-learn.bundle.json@$BASE" \
+            --from-bundle "dist/windows/co-learn.bundle.json@$BASE" \
+            --key-env UPDATE_SIGNING_KEY \
+            --rollout 100 \
+            --notes "Co Learn $VERSION" \
+            -o dist/latest.json
+          cp dist/linux/co-learn.bundle.json dist/co-learn-linux.bundle.json
+          cp dist/windows/co-learn.bundle.json dist/co-learn-windows.bundle.json
+          cat dist/latest.json
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.artifact_glob }}
+          name: "Co Learn ${{ github.ref_name }}"
+          files: |
+            dist/linux/*.deb
+            dist/linux/*.AppImage
+            dist/windows/*.exe
+            dist/windows/*.msix
+            dist/windows/*.zip
+            dist/co-learn-linux.bundle.json
+            dist/co-learn-windows.bundle.json
+            dist/latest.json

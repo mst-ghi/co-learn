@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "co-learn"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "ammonia",
  "chardetng",
@@ -1001,6 +1001,11 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c00513977654bf944#ebedb253f7053833a1dc6d0c00513977654bf944"
 
 [[package]]
+name = "rune-base64"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c00513977654bf944#ebedb253f7053833a1dc6d0c00513977654bf944"
+
+[[package]]
 name = "rune-brotli"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c00513977654bf944#ebedb253f7053833a1dc6d0c00513977654bf944"
@@ -1193,6 +1198,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-http"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c00513977654bf944#ebedb253f7053833a1dc6d0c00513977654bf944"
+
+[[package]]
 name = "rune-hunspell"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c00513977654bf944#ebedb253f7053833a1dc6d0c00513977654bf944"
@@ -1319,6 +1329,11 @@ dependencies = [
  "rune-core",
  "rune-motion",
 ]
+
+[[package]]
+name = "rune-patch"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c00513977654bf944#ebedb253f7053833a1dc6d0c00513977654bf944"
 
 [[package]]
 name = "rune-present"
@@ -1635,11 +1650,17 @@ name = "rune-update"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c00513977654bf944#ebedb253f7053833a1dc6d0c00513977654bf944"
 dependencies = [
+ "libc",
+ "rune-base64",
  "rune-core",
  "rune-deflate",
+ "rune-http",
  "rune-json",
+ "rune-objc",
+ "rune-patch",
  "rune-sha",
  "rune-win32",
+ "rune-zstd",
 ]
 
 [[package]]
@@ -1729,6 +1750,11 @@ source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c0051
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "rune-zstd"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c00513977654bf944#ebedb253f7053833a1dc6d0c00513977654bf944"
 
 [[package]]
 name = "rusqlite"

@@ -1,12 +1,13 @@
 # Architecture
 
-Co Learn is a single-process, native Rust desktop application built on [Rune](https://github.com/anomalyco/rune). It has no webview, no JavaScript bundle, no local server, and no network layer. The UI is described declaratively in Rust, state lives in one owned struct, and all persistence/filesystem logic sits behind a validated service API.
+Co Learn is a single-process, native Rust desktop application built on [Rune](https://github.com/anomalyco/rune). It has no webview, no JavaScript bundle, and no local server. The UI is described declaratively in Rust, state lives in one owned struct, and all persistence/filesystem logic sits behind a validated service API. The only network path is the isolated signed-updater module (`src/updater.rs`) built on pinned `rune-update`; course content and study data stay local.
 
 ## Core stack
 
 | Concern | Choice |
 | --- | --- |
 | UI framework | Rune (pinned git revision), `rune-kit` widgets (`markdown`, `chart` features) |
+| Automatic updates | `rune-update` (pinned same revision): Ed25519-signed GitHub release manifest, SHA-256 verified staging, explicit confirmation before install |
 | Rendering / layout / text | Rune native renderer, inter/native spring motion, Inter + Vazirmatn fonts via `include_bytes!` |
 | State | One `AppState`; pure `view(s: &AppState, cx: &mut Cx<AppState>) -> El`; actions mutate `AppState` |
 | Database | `rusqlite` (bundled SQLite, `backup` feature), WAL mode, foreign keys ON |
@@ -21,7 +22,7 @@ Constraints encoded in the repo:
 
 - `src/main.rs` starts with `#![forbid(unsafe_code)]`.
 - Lockfiles (`Cargo.lock`) and the Rune pin (`.rune-pin.json`) are committed.
-- No HTTP client, no CDN, no telemetry dependency.
+- No general HTTP client, no CDN, no telemetry dependency. Only the pinned `rune-update` updater makes HTTPS requests, to the signed GitHub-release manifest and artifact URLs.
 
 ## Layer map
 
@@ -30,12 +31,14 @@ main.rs
   └─ Rune App::new(AppSpec)
        ├─ scenes (library, course, course-menu, player, stats, settings)
        ├─ fonts + app icon
-       └─ lifecycle hooks: setup, poll, on_key, on_close_request, on_close
+       ├─ early Linux/Windows updater supervisor hooks
+       └─ lifecycle hooks: setup, poll, on_key, on_close_request, on_close, on_quit_request_with_reason, on_quit
                 │
                 ▼
-app.rs  (AppState, Screen, Modal, actions, keyboard, polling)
-  │   owns domain/app state and calls service methods
+app.rs  (AppState, Screen, Modal, actions, keyboard, polling, updater state)
+  │   owns domain/app state and calls service/updater methods
   │   triggers UI re-render through state mutation
+  ├─ updater.rs  signed update checks/downloads, trust policy, install handoff
   ▼
 ui.rs   (pure view functions, widgets, colors, titlebar, dialogs, icons)
   │   reads AppState, dispatches actions via closures
@@ -52,11 +55,12 @@ service.rs  (AppService: validation, transactions, orchestration)
 
 ### Responsibilities
 
-- **`main.rs`**: assembles the Rune `AppSpec`, registers fonts and scenes, sets the app icon, configures a 36 px custom titlebar (`controls(false)`), and wires close hooks.
+- **`main.rs`**: assembles the Rune `AppSpec`, registers fonts and scenes, sets the app icon, configures a 36 px custom titlebar (`controls(false)`), wires close/quit hooks, handles updater quit handoff, and runs early Linux/Windows updater supervisor/installer commands before GUI startup.
 - **`app.rs`**:
   - defines `Screen`, `PlayerTab`, `PreviewKind`, `Modal`, `Toast`, and the large `AppState`;
   - implements domain actions used by the UI (navigate, add/update/remove course, open video, play/pause/seek/volume/speed, notes, bookmarks, resources, PDF modal, stats, settings, backup/restore/export);
-  - owns lifecycle functions `setup`, `poll`, `on_key`, `on_close_request`, `on_close`;
+  - owns lifecycle functions `setup`, `poll`, `on_key`, `on_close_request`, `on_close`, `on_quit_request_with_reason`, `on_quit`;
+  - owns updater state/actions (`UpdaterState`, `UpdaterRuntime`, check/install confirmation, auto-prompt once per version) and polls the background updater in `poll`;
   - runs progress accounting and debounced note autosave in `poll`;
   - embeds logo/default banner images and loads covers into Rune’s `ImageCache`.
 - **`ui.rs`** (single large module):
@@ -70,6 +74,7 @@ service.rs  (AppService: validation, transactions, orchestration)
   - validates every path/id/input, returns `AppResult<T>` with `AppError`;
   - keeps one SQLite connection behind a `Mutex`;
   - owns backup/restore/export/restart operations.
+- **`updater.rs`**: signed GitHub-release background update checks/downloads, Ed25519 trust policy (`UPDATE_PUBLIC_KEY`), persistent state (`updater-store.json`), auto-check scheduling, `View` state mapping, confirmation-gated install, and quit handoff. Auto-downloads stage payloads but never install automatically (`auto_install_on_ready=false`).
 - **`models.rs`**: serializable DTOs shared across service/UI plus `AppError` and `AppResult<T>`.
 
 ## Request/data flow examples
@@ -170,9 +175,10 @@ resource "Preview" (pdf)
 
 ## State ownership and lifecycle
 
-- **`AppState`** is created by `app::init()` using Rune app directories for `co-learn`. `open_with_paths` is used by tests and allows isolated temp paths.
-- **`setup(s, waker)`** (Rune lifecycle) creates the `ImageCache`, loads the embedded logo and default banner, then calls `refresh_covers()` to decode course covers.
+- **`AppState`** is created in production by `app::init_with_handle(handle)` using Rune app directories for `co-learn`, which attaches the updater runtime when the app is not headless. `app::init()` and `open_with_paths` are used by tests and allow isolated temp paths; without an app handle the updater stays `Disabled` and no network worker starts.
+- **`setup(s, waker)`** (Rune lifecycle) creates the `ImageCache`, registers the Rune waker with the updater runtime (or marks updates `Disabled`), loads the embedded logo and default banner, then calls `refresh_covers()` to decode course covers.
 - **`poll(s, tx)`** (Rune lifecycle) handles:
+  - updater service snapshots/answers, progress, automatic one-time update prompt, error cancellation, and quit handoff;
   - toast auto-dismiss via `toast_deadline` and `tx.wake_after_key(...)`;
   - debounced note autosave;
   - progress delta accounting/saving while a player is active;
@@ -180,8 +186,15 @@ resource "Preview" (pdf)
   - active subtitle cue lookup and `display_time` update;
   - requesting another poll when playing.
 - **`on_key(s, key, tx)`** handles shortcut capture, modal Escape, global Escape behavior (player drawer → focus mode → leave player; other screens → Library), and player hotkeys.
-- **`on_close_request`** defers close and opens `Modal::ConfirmClose`; **`on_close`** saves progress synchronously before exit.
-- **`view(s, cx)`** returns an element tree solely from `AppState`; it never touches files/DB.
+- **`on_close_request`** defers close and opens `Modal::ConfirmClose`; **`on_close`** saves progress synchronously before exit. **`on_quit_request_with_reason`** allows app quits (including confirmed update restarts); **`on_quit`** saves progress/window state and notifies the updater service before exit.
+- **`view(s, cx)`** returns an element tree solely from `AppState`; it never touches files/DB or network.
+
+### Automatic updates
+
+- `UpdaterRuntime` starts on a serial background worker with `StaticJsonFeed` targeting `https://github.com/mst-ghi/co-learn/releases/latest/download/latest.json`, expected identity `co-learn`/`co-learn`/`stable`, `UreqTransport` (TLS), and `FileUpdateStore` at `<data>/updater-store.json`. Update payloads stage in `<cache>/updates/`.
+- With `auto_check=true`, checks run about 10 seconds after launch and every 6 hours. A newer compatible `Target::Restart` is downloaded and verified in the background; `auto_install_on_ready=false` keeps it in `View::Ready`. Legacy/external-only installs (`.deb`, `.rpm`, read-only AppImage) become `View::DownloadRequired`.
+- The first time a version reaches `Ready` or `DownloadRequired`, the UI opens a confirmation modal. Confirming saves progress/window state, calls `UpdaterService::install()` (which requests quit consent through `AppHandle::request_quit_then(QuitReason::Update, ...)`), and hands off to the platform updater. On worker handoff completion the app calls `tx.quit()` or `tx.relaunch()`; failed installs cancel the quit and surface an error.
+- Linux and Windows in-place updates use an out-of-process `--apply-update` supervisor, so both platforms install early supervisor hooks in `main.rs` before GUI/database startup. Linux in-place updates require a writable unpacked user install (`<root>/bin/co-learn` + `install.json`) or writable AppImage; Windows updates target per-user `win-setup` installs via the `win-zip` payload. `msix` and system packages are manual-download/install flows.
 
 ### Why `poll` instead of per-frame storage writes
 
@@ -218,6 +231,6 @@ When adding a feature, preserve these boundaries:
 1. **New persistent data** → add a new schema migration in `db.rs` (do not rewrite released v1), update models, add service methods and tests.
 2. **New filesystem behavior** → put path validation in `security.rs`/service, scanning rules in `scanner.rs`, file conversion/parsing in `resources.rs`.
 3. **New UI** → add state/actions in `app.rs`, pure view in `ui.rs`; never call `std::fs` or SQLite from `ui.rs`.
-4. **New external integration** → almost always the answer is no; the app is offline-only. OS integration is limited to Rune’s native dialogs, `open_path`, and `open_url` with an allowlisted URL scheme.
+4. **New external integration** → almost always the answer is no; the app is offline-first. The existing signed `rune-update` updater is the only network client, and OS integration is limited to Rune’s native dialogs, `open_path`, `open_url` with an allowlisted URL scheme, and the updater’s manual download page.
 
 See [Development](Development.md) for recipes and [Testing](Testing.md) for the verification matrix.

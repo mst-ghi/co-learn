@@ -5,6 +5,7 @@ use crate::format::{
     format_clock, format_date_english, format_duration, format_integer_with_commas,
 };
 use crate::models::*;
+use crate::updater::UPDATE_RELEASES_URL;
 use rune::Color;
 use rune::tok::{self, type_};
 use rune::{
@@ -13,6 +14,7 @@ use rune::{
     row, text,
 };
 use rune_kit::{BarChart, Kit, LineChart, Markdown, TextArea, TextInput};
+use rune_update::machine::View;
 use std::path::PathBuf;
 
 #[derive(Clone, Copy)]
@@ -2874,15 +2876,121 @@ fn settings_view(s: &AppState, c: Colors) -> El {
             )),
     );
 
+    content = content.child(updates_section(s, c));
+
     content = content.child(
         section(c, "About")
             .child(label_text(format!("Co Learn {}", s.settings.app_version), c.text))
             .child(muted_text(
-                "Offline course companion. Bundled fonts: Inter and Vazirmatn. PDF rendering uses PDFium when available.",
+                "Offline-first course companion. Signed update checks are the only network feature; no telemetry or remote course assets. Bundled fonts: Inter and Vazirmatn. PDF rendering uses PDFium when available.",
                 c.muted,
             )),
     );
     content
+}
+
+fn updates_section(s: &AppState, c: Colors) -> El {
+    let view = &s.updater.view;
+    let (status, status_color) = match view {
+        View::Starting => ("Preparing update checks…".to_string(), c.muted),
+        View::Disabled => (
+            "Automatic updates are not available for this installation.".to_string(),
+            c.muted,
+        ),
+        View::Idle => ("Automatic update checks are enabled.".to_string(), c.text),
+        View::Checking => ("Checking for updates…".to_string(), c.text),
+        View::Downloading(version) => (format!("Downloading update {version}…"), c.text),
+        View::UpToDate => (
+            format!(
+                "You are up to date (version {}).",
+                s.updater.current_version
+            ),
+            c.success,
+        ),
+        View::Installed(version) => (
+            format!("Update {version} is installed. Restart Co Learn to use it."),
+            c.success,
+        ),
+        View::Ready(version) => (
+            format!("Update {version} is downloaded and verified, ready to install."),
+            c.success,
+        ),
+        View::DownloadRequired(version) => (
+            format!("Update {version} is available as a manual download."),
+            c.accent,
+        ),
+        View::Installing(version) => (format!("Installing update {version}…"), c.text),
+        View::Error(message) => (format!("Update failed: {message}"), c.danger),
+    };
+    let mut block = section(c, "Updates")
+        .child(muted_text(
+            format!(
+                "Current version: {} · Automatic checks and background downloads",
+                s.updater.current_version
+            ),
+            c.muted,
+        ))
+        .child(
+            el().key("update-status")
+                .w_full()
+                .child(label_text(status, status_color)),
+        );
+    if matches!(view, View::Downloading(_)) {
+        let progress = s.updater.progress.as_ref();
+        let pct = progress.map(|p| p.percent()).unwrap_or(0);
+        block = block.child(
+            el().key("update-progress")
+                .w_full()
+                .child(progress_bar(c, 460.0, pct, c.accent)),
+        );
+        if let Some(progress) = progress {
+            block = block.child(muted_text(
+                format!("{} · {}", progress.step_label(), progress.bytes_label()),
+                c.muted,
+            ));
+        }
+    }
+    if matches!(view, View::Disabled) {
+        block = block.child(muted_text(
+            format!("Download a fresh installer from {UPDATE_RELEASES_URL}."),
+            c.muted,
+        ));
+    }
+    let mut actions = row().gap(6.0);
+    match view {
+        View::Ready(_) => {
+            actions = actions.child(button(
+                c,
+                "update-install",
+                "Install Update…",
+                true,
+                |s| s.open_update_confirmation(),
+            ));
+        }
+        View::DownloadRequired(_) => {
+            actions = actions.child(button(
+                c,
+                "update-download",
+                "Open Download Page…",
+                true,
+                |s| s.open_update_confirmation(),
+            ));
+        }
+        View::Starting
+        | View::Checking
+        | View::Downloading(_)
+        | View::Installing(_)
+        | View::Disabled => {}
+        _ => {
+            actions = actions.child(button(c, "update-check", "Check for Updates", false, |s| {
+                s.check_for_updates()
+            }));
+        }
+    }
+    block.child(actions).child(muted_text(
+        "Co Learn checks for signed updates automatically, downloads them in the background, and always asks for confirmation before installing.",
+        c.muted,
+    ))
 }
 
 fn chapter_label_parts(title: &str, index: usize) -> (String, String) {
@@ -3101,6 +3209,68 @@ fn modal_view(s: &AppState, c: Colors, dark: bool, modal: &Modal) -> El {
                     let _ = crate::service::restart_process();
                 })),
         ),
+        Modal::UpdateReady { version } => {
+            let body = col()
+                .key("update-ready-body")
+                .w_full()
+                .gap(8.0)
+                .child(label_text(
+                    format!("Co Learn {version} has been downloaded and verified."),
+                    c.text,
+                ))
+                .child(muted_text(
+                    "Co Learn will close, install the update, and restart. Your progress and notes are saved locally before restarting.",
+                    c.muted,
+                ));
+            sheet_with_actions(
+                c,
+                "Restart to Install Update",
+                body,
+                row()
+                    .gap(8.0)
+                    .child(button(c, "update-later", "Later", false, |s| {
+                        s.modal = None
+                    }))
+                    .child(button(
+                        c,
+                        "update-install-confirm",
+                        "Restart & Install",
+                        true,
+                        |s| s.confirm_install_update(),
+                    )),
+            )
+        }
+        Modal::UpdateDownload { version } => {
+            let body = col()
+                .key("update-download-body")
+                .w_full()
+                .gap(8.0)
+                .child(label_text(
+                    format!("Co Learn {version} is available as a manual download."),
+                    c.text,
+                ))
+                .child(muted_text(
+                    "This installation cannot replace itself in place. Opening the download page will let you install the update using your system package or the portable app.",
+                    c.muted,
+                ));
+            sheet_with_actions(
+                c,
+                "Manual Update Required",
+                body,
+                row()
+                    .gap(8.0)
+                    .child(button(c, "update-download-later", "Later", false, |s| {
+                        s.modal = None
+                    }))
+                    .child(button(
+                        c,
+                        "update-download-confirm",
+                        "Open Download Page",
+                        true,
+                        |s| s.confirm_install_update(),
+                    )),
+            )
+        }
         Modal::ResourcePreview(preview) => resource_preview_modal(c, dark, preview),
     };
     el().key("modal-scrim")

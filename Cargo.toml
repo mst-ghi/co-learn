@@ -1,9 +1,9 @@
 [package]
 name = "co-learn"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
-description = "Offline desktop video course companion"
+description = "Offline-first desktop video course companion"
 default-run = "co-learn"
 
 [lib]
@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "ebedb253f7053833a1dc6d0c00513977654bf944", features = ["native-file-dialog"] }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "ebedb253f7053833a1dc6d0c00513977654bf944", default-features = false, features = ["markdown", "chart"] }
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "ebedb253f7053833a1dc6d0c00513977654bf944", default-features = false, features = ["in-app", "net", "tar-zst", "delta", "ed25519"] }
 rusqlite = { version = "0.32", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

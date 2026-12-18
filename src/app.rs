@@ -5,6 +5,7 @@ use crate::format::{now_utc, today_local_date_key};
 use crate::models::*;
 use crate::resources::active_cues;
 use crate::service::{AppPaths, AppService};
+use crate::updater::{UpdatePrompt, UpdaterRuntime, UpdaterState, poll_runtime};
 use rune::{
     CloseResponse, Image, ImageCache, Key, KeyEvent, Player, PlayerState, TextEdit, Tx, WakeKey,
     Waker,
@@ -100,6 +101,12 @@ pub enum Modal {
     ConfirmClose,
     RestartPrompt,
     ResourcePreview(ResourcePreviewState),
+    UpdateReady {
+        version: String,
+    },
+    UpdateDownload {
+        version: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -119,8 +126,11 @@ const BANNER_DEFAULT_PNG: &[u8] = include_bytes!("../assets/banners/course-defau
 
 pub struct AppState {
     pub service: Option<AppService>,
+    pub paths: AppPaths,
     pub startup_error: Option<String>,
     pub settings: AppSettings,
+    pub updater: UpdaterState,
+    pub updater_runtime: Option<UpdaterRuntime>,
     pub screen: Screen,
     pub library: Vec<CourseSummary>,
     pub continue_watching: Vec<ContinueWatchingItem>,
@@ -216,6 +226,25 @@ pub fn init() -> AppState {
     open_with_paths(app_paths())
 }
 
+/// Builds the main app state and attaches the signed background updater service.
+pub fn init_with_handle(handle: rune::AppHandle<AppState>) -> AppState {
+    let mut state = open_with_paths(app_paths());
+    if rune::is_headless() {
+        state.updater.view = rune_update::machine::View::Disabled;
+        return state;
+    }
+    match UpdaterRuntime::start(&state.paths, handle) {
+        Some(runtime) => {
+            state.updater.view = rune_update::machine::View::Starting;
+            state.updater_runtime = Some(runtime);
+        }
+        None => {
+            state.updater.view = rune_update::machine::View::Disabled;
+        }
+    }
+    state
+}
+
 pub fn open_with_paths(paths: AppPaths) -> AppState {
     let (service, startup_error) = match AppService::open(paths.clone()) {
         Ok(service) => (Some(service), None),
@@ -246,8 +275,11 @@ pub fn open_with_paths(paths: AppPaths) -> AppState {
         .unwrap_or_default();
     AppState {
         service,
+        paths,
         startup_error,
         settings,
+        updater: UpdaterState::new(),
+        updater_runtime: None,
         screen: Screen::Library,
         library,
         continue_watching,
@@ -317,6 +349,71 @@ impl AppState {
     pub fn dismiss_toast(&mut self) {
         self.toast = None;
         self.toast_deadline = None;
+    }
+
+    pub fn poll_updater(&mut self, tx: &mut Tx) -> bool {
+        poll_runtime(self, tx)
+    }
+
+    pub fn check_for_updates(&mut self) {
+        if let Some(runtime) = self.updater_runtime.as_mut() {
+            if runtime.request_check() {
+                self.toast_ok("Checking for updates…");
+            }
+        } else {
+            self.toast_error("Automatic updates are not available for this installation.");
+        }
+    }
+
+    pub fn open_update_confirmation(&mut self) {
+        let modal = match self.updater.view.clone() {
+            rune_update::machine::View::Ready(version) => {
+                if let Some(runtime) = self.updater_runtime.as_mut() {
+                    runtime.mark_prompted(&UpdatePrompt::Ready(version.clone()));
+                }
+                Some(Modal::UpdateReady { version })
+            }
+            rune_update::machine::View::DownloadRequired(version) => {
+                if let Some(runtime) = self.updater_runtime.as_mut() {
+                    runtime.mark_prompted(&UpdatePrompt::Download(version.clone()));
+                }
+                Some(Modal::UpdateDownload { version })
+            }
+            _ => None,
+        };
+        match modal {
+            Some(modal) => self.modal = Some(modal),
+            None => self.check_for_updates(),
+        }
+    }
+
+    pub fn confirm_install_update(&mut self) {
+        self.modal = None;
+        self.save_progress_now();
+        self.save_window_state();
+        match self.updater_runtime.as_mut() {
+            Some(runtime) => {
+                if !runtime.request_install() {
+                    self.toast_error("An update action is already in progress.");
+                }
+            }
+            None => {
+                self.toast_error("Automatic updates are not available for this installation.");
+            }
+        }
+    }
+
+    fn save_window_state(&mut self) {
+        let Some(service) = &self.service else { return };
+        let state = &self.settings.window_state;
+        let value = serde_json::json!({
+            "width": state.width,
+            "height": state.height,
+            "x": state.x,
+            "y": state.y,
+            "maximized": state.maximized
+        });
+        let _ = service.set_setting("window_state", &value.to_string());
     }
 
     pub fn refresh_library(&mut self) {
@@ -1456,17 +1553,7 @@ impl AppState {
 
     pub fn confirm_close(&mut self, tx: &mut Tx) {
         self.save_progress_now();
-        if let Some(service) = &self.service {
-            let state = &self.settings.window_state;
-            let value = serde_json::json!({
-                "width": state.width,
-                "height": state.height,
-                "x": state.x,
-                "y": state.y,
-                "maximized": state.maximized
-            });
-            let _ = service.set_setting("window_state", &value.to_string());
-        }
+        self.save_window_state();
         self.modal = None;
         tx.close_window();
     }
@@ -1478,6 +1565,11 @@ impl AppState {
 
 pub fn setup(s: &mut AppState, waker: Waker) {
     s.image_cache = Some(ImageCache::new(waker.clone()));
+    if let Some(runtime) = s.updater_runtime.as_mut() {
+        runtime.add_waker(waker.clone());
+    } else {
+        s.updater.view = rune_update::machine::View::Disabled;
+    }
     s.waker = Some(waker);
     let (logo, banner_default) = match &s.image_cache {
         Some(cache) => (
@@ -1498,6 +1590,22 @@ pub fn on_close_request(s: &mut AppState, _tx: &mut Tx) -> CloseResponse {
 
 pub fn on_close(s: &mut AppState, _tx: &mut Tx) {
     s.save_progress_now();
+}
+
+pub fn on_quit_request_with_reason(
+    _s: &mut AppState,
+    _reason: rune::QuitReason,
+    _tx: &mut Tx,
+) -> rune::QuitResponse {
+    rune::QuitResponse::Quit
+}
+
+pub fn on_quit(s: &mut AppState, _tx: &mut Tx) {
+    s.save_progress_now();
+    s.save_window_state();
+    if let Some(runtime) = s.updater_runtime.as_mut() {
+        runtime.on_quit();
+    }
 }
 
 fn key_name(key: &Key) -> Option<String> {
@@ -1637,6 +1745,9 @@ pub fn on_key(s: &mut AppState, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub fn poll(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    if s.poll_updater(tx) {
+        changed = true;
+    }
     // Auto-dismiss transient toasts on a timer wake.
     if let Some(deadline) = s.toast_deadline {
         if s.toast.is_none() {

@@ -1,6 +1,6 @@
 # Packaging and Release
 
-Co Learn is distributed as native desktop bundles for Linux x86_64 and Windows 10/11. Releases are produced by `.github/workflows/release.yml` using the pinned Rune CLI.
+Co Learn is distributed as native desktop bundles for Linux x86_64 and Windows 10/11. Releases are produced by `.github/workflows/release.yml` using the pinned Rune CLI; tag releases also run a publish job that signs the update manifest `latest.json` with `rune-update-sign`.
 
 ## Release workflow overview
 
@@ -10,10 +10,10 @@ Co Learn is distributed as native desktop bundles for Linux x86_64 and Windows 1
 
 | Runner | `rune bundle --format` | Uploaded artifacts |
 | --- | --- | --- |
-| `ubuntu-22.04` | `deb`, `appimage` | `dist/*.deb`, `*.AppImage`, `*.bundle.json` |
-| `windows-latest` | `win-setup`, `msix` | `*.msix`, `*.exe`, `*.bundle.json` |
+| `ubuntu-22.04` | `deb,appimage` | `dist/*.deb`, `*.AppImage`, `*.bundle.json` |
+| `windows-latest` | `win-setup,msix,win-zip` | `*.msix`, `*.exe`, `*.zip`, `*.bundle.json` |
 
-No RPM, MSI, or NSIS packages are produced. Windows produces an MSIX package and a self-extracting setup `.exe` (with the `RNWININSTALL_V1` marker embedded via the `rune-update` `win-install` hook); Linux produces `.deb` and `.AppImage`.
+No RPM, MSI, or NSIS packages are produced. Windows produces an MSIX package, a self-extracting setup `.exe` (with the `RNWININSTALL_V1` marker embedded via the `rune-update` `win-install` hook), and a portable `win-zip` archive used as the in-place updater payload. Linux produces `.deb` and `.AppImage`. Each OS runs one `rune bundle` invocation with comma-separated formats (`deb,appimage` or `win-setup,msix,win-zip`) so the single `co-learn.bundle.json` receipt records every artifact.
 
 ### Steps (both jobs)
 
@@ -34,9 +34,30 @@ No RPM, MSI, or NSIS packages are produced. Windows produces an MSIX package and
    ```
 7. `rune check` — verifies Rune git URL/revision, patches, and Cargo.lock alignment using `.rune-pin.json` (no network needed for pins logic beyond installed CLI).
 8. `cargo build --release`.
-9. `rune bundle --format <formats> --out-dir dist`.
-10. Upload artifacts with `actions/upload-artifact@v4` named `co-learn-${{ runner.os }}`.
-11. On tag pushes, `softprops/action-gh-release@v2` publishes the release assets and bundle receipts (`.bundle.json` SHA-256/BLAKE3 metadata).
+9. Bundle in a single invocation per OS:
+   - Linux: `rune bundle --format deb,appimage --out-dir dist`
+   - Windows: `rune bundle --format win-setup,msix,win-zip --out-dir dist`
+10. Upload artifacts with `actions/upload-artifact@v4` named `co-learn-${{ runner.os }}` (Linux: `.deb`, `.AppImage`, `.bundle.json`; Windows: `.msix`, `.exe`, `.zip`, `.bundle.json`).
+11. On tag pushes, a separate `publish` job (`needs: build`, `ubuntu-22.04`) runs:
+    - downloads `co-learn-Linux` to `dist/linux` and `co-learn-Windows` to `dist/windows` with `actions/download-artifact@v4`;
+    - installs pinned `rune-update-sign`:
+      ```sh
+      cargo install --git https://github.com/anomalyco/rune \
+        --rev ebedb253f7053833a1dc6d0c00513977654bf944 rune-update \
+        --bin rune-update-sign --features manifest-sign --locked
+      ```
+    - generates the signed manifest from both receipts with the `UPDATE_SIGNING_KEY` secret:
+      ```sh
+      rune-update-sign manifest \
+        --app co-learn --artifact co-learn --channel stable \
+        --version "${GITHUB_REF_NAME#v}" --sequence "${{ github.run_number }}" \
+        --from-bundle "dist/linux/co-learn.bundle.json@https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}" \
+        --from-bundle "dist/windows/co-learn.bundle.json@https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}" \
+        --key-env UPDATE_SIGNING_KEY --rollout 100 \
+        --notes "Co Learn ${GITHUB_REF_NAME#v}" -o dist/latest.json
+      ```
+    - copies the receipts to unique names `co-learn-linux.bundle.json` / `co-learn-windows.bundle.json`;
+    - publishes the GitHub Release with `softprops/action-gh-release@v2` named `Co Learn ${{ github.ref_name }}`, attaching `.deb`, `.AppImage`, setup `.exe`, `.msix`, `win-zip`, both renamed receipts, and `latest.json`.
 
 Check `.github/workflows/release.yml` for the exact current action versions and download URLs before changing release steps.
 
@@ -61,11 +82,10 @@ To build bundles locally you need the pinned Rune CLI and platform packaging too
 
 ```sh
 cargo build --release
-rune bundle --format deb --out-dir dist
-rune bundle --format appimage --out-dir dist
+# Linux:
+rune bundle --format deb,appimage --out-dir dist
 # Windows:
-rune bundle --format msix --out-dir dist
-rune bundle --format win-setup --out-dir dist
+rune bundle --format win-setup,msix,win-zip --out-dir dist
 ```
 
 Notes:
@@ -76,7 +96,10 @@ Notes:
 - PDFium binaries must be present at the expected `assets/pdfium/<platform>/` paths before building.
 - `Cargo.lock` and the Rune pin are part of the release provenance; don't regenerate them casually.
 - `[package.metadata.rune.bundle]` sets the packaged app name (`Co Learn`), category, and `icon = "assets/logo/colearn-logo.png"`; without `icon`, Rune falls back to a transparent placeholder for AppImage/MSIX and omits the icon from `.deb` desktop entries.
-- `rune bundle` emits `.bundle.json` receipts (hashes/metadata) next to artifacts; CI uploads them too.
+- `rune bundle` emits `co-learn.bundle.json` next to artifacts with hashes/metadata. A single invocation with all comma-separated formats records every artifact; separate format invocations overwrite the same receipt, so use one call per OS.
+- Update supervisors run early in `src/main.rs`: Linux uses `rune_update::linux::run_if_asked_with_config`, and Windows uses `rune_update::win_install::run_if_asked_with_product` plus the `--apply-update` supervisor (`rune_update::windows::run_if_asked_with`). Keep these hooks alongside the pinned `rune-update` revision.
+- In-place auto-update support is platform/install dependent: writable AppImages and writable unpacked user installs (`<root>/bin/co-learn` + `install.json`) update on Linux; Windows per-user `win-setup` installs update in place with the `win-zip` payload. `.deb`, `.rpm`, read-only AppImages, and unsupported layouts show the manual download page; MSIX is not self-updating. Updater state lives in `<data>/updater-store.json` and staging in `<cache>/updates/`, never in course folders.
+- `latest.json` is signed by the Ed25519 seed in the repository secret `UPDATE_SIGNING_KEY` (base64 32-byte seed). The matching public key is embedded as `UPDATE_PUBLIC_KEY` in `src/updater.rs`; never commit the seed or print it in logs.
 
 ## Versioning and tagging
 
@@ -85,13 +108,13 @@ Notes:
 3. Run local validation (`cargo fmt --check`, clippy, tests).
 4. Commit and create an annotated tag `vX.Y.Z`, then push the tag:
    ```sh
-   git tag -a v0.1.0 -m "Co Learn v0.1.0"
-   git push origin v0.1.0
+   git tag -a v0.2.0 -m "Co Learn v0.2.0"
+   git push origin v0.2.0
    ```
-5. Watch the release workflow; verify all four bundles and `.bundle.json` receipts attach to the GitHub Release.
-6. Optionally smoke-test installers:
-   - Linux: install `.deb` or run `.AppImage`; confirm playback, subtitles, PDF preview.
-   - Windows: install/run MSIX or setup `.exe`; confirm playback and PDF preview.
+5. Watch the release workflow (`build` Linux/Windows + `publish`); verify both renamed receipts, all installers (`.deb`, `.AppImage`, setup `.exe`, `.msix`, `win-zip`), and signed `latest.json` attach to the GitHub Release. Check `latest.json` contains the expected target keys (`linux-x64-appimage`, `linux-x86_64-deb`, `windows-x86_64`, `windows-x86_64-setup`, `windows-x86_64-msix`) and that Steps 4-5 report green.
+6. Optionally smoke-test installers and updates:
+   - Linux: install `.deb` or run writable `.AppImage`; confirm playback, subtitles, PDF preview, Settings → Updates status, and (for writable AppImage) signed update detection.
+   - Windows: install/run MSIX or setup `.exe`; confirm playback, PDF preview, Settings → Updates status, and in-place update detection for setup installs.
 
 ## Release checklist
 
@@ -102,7 +125,8 @@ Notes:
 - [ ] Linux GStreamer/Vulkan runtime dependencies documented/tested.
 - [ ] App icon (`assets/logo/colearn-logo.png`) and default banner (`assets/banners/course-default.png`) decode and look correct.
 - [ ] `README.md`, wiki pages, and `AGENTS.md` are up to date; no stale references to removed files.
-- [ ] Tag pushed; workflow green; release artifacts verified.
+- [ ] `UPDATE_SIGNING_KEY` repository secret is configured and matches the embedded `UPDATE_PUBLIC_KEY`; `latest.json` is signed and attached.
+- [ ] Tag pushed; workflow green (build + publish jobs); release artifacts verified (installers, renamed receipts, `latest.json`); updater smoke-tested with a prior version.
 
 ## Third-party licenses
 

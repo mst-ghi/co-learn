@@ -1,6 +1,7 @@
 use co_learn::app::{AppState, Modal, PlayerTab, PreviewKind, Screen, open_with_paths, setup};
 use co_learn::service::AppPaths;
 use rune::{Env, Key, KeyEvent, Runtime, TextEdit};
+use rune_update::machine::View;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -367,4 +368,58 @@ fn headless_ui_pdf_modal_and_settings_stats() {
     rt.frame(1.0 / 60.0);
     assert!(rt.find("stats-weekly").is_some());
     assert!(rt.find("stats-daily").is_some());
+}
+
+#[test]
+fn headless_ui_updates_settings_and_confirmation() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = new_state(dir.path());
+    state.updater.current_version = "0.2.0".to_string();
+    state.updater.view = View::Downloading("0.2.1".to_string());
+    state.updater.progress = Some(co_learn::updater::UpdateProgress {
+        step: "downloading".to_string(),
+        downloaded: 512 * 1024,
+        total: 1024 * 1024,
+    });
+    state.screen = Screen::Settings;
+
+    let mut rt = Runtime::new(
+        state,
+        co_learn::ui::view,
+        (1280.0, 800.0),
+        Env {
+            system_dark: true,
+            scale: 1.0,
+        },
+    );
+    rt.frame(0.0);
+    assert!(rt.find("settings-updates").is_some());
+    assert!(rt.find("update-status").is_some());
+    assert!(rt.find("update-progress").is_some());
+    assert!(rt.find("update-check").is_none());
+
+    rt.update(|s, _| {
+        s.updater.view = View::Ready("0.2.1".to_string());
+        s.updater.progress = None;
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.find("update-install").is_some());
+    rt.update(|s, _| s.open_update_confirmation());
+    rt.frame(1.0 / 60.0);
+    assert!(matches!(rt.state.modal, Some(Modal::UpdateReady { .. })));
+    assert!(rt.find("update-install-confirm").is_some());
+
+    let (lx, ly) = rt.find("update-later").expect("later button renders");
+    rt.pointer_down(lx, ly);
+    rt.pointer_up(lx, ly);
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.state.modal.is_none());
+
+    rt.update(|s, _| {
+        s.updater.view = View::Disabled;
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.find("update-check").is_none());
 }

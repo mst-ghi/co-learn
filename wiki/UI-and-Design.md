@@ -85,7 +85,8 @@ Sections:
 2. **Database:** read-only DB path, `backup-db`, `restore-db`, helper text about online backup and restart.
 3. **Keyboard shortcuts:** rows `shortcut-row-{action}` with combo and `shortcut-rebind-{action}`; capture state shows "Press a key combination…" plus `shortcut-cancel-{action}`; `reset-shortcuts` button; conflict hint.
 4. **Local data:** `clear-cache` button opening confirmation modal; note that close confirmation is always enabled.
-5. **About:** app version, bundled fonts Inter + Vazirmatn, PDFium.
+5. **Updates:** current version and live updater status (`update-status`); while downloading shows `update-progress` plus step and byte counts; actions include `update-check` (Check for Updates), `update-install` (Install Update… when `Ready`), and `update-download` (Open Download Page… when `DownloadRequired`). `Disabled` explains that this installation cannot update automatically and links to the releases page. Automatic checks/downloads are noted in the section; installation always requires confirmation.
+6. **About:** app version and offline-first note; signed update checks are the only network feature; bundled fonts Inter + Vazirmatn and PDFium.
 
 ## Modals
 
@@ -96,6 +97,8 @@ Sections:
 - **Clear subtitle cache:** `cache-cancel`, `cache-confirm`.
 - **Confirm close:** `close-cancel`, `close-confirm`; warns when a video is currently playing.
 - **Restart prompt:** `restart-later`, `restart-now`.
+- **Update Ready:** `update-later`, `update-install-confirm` (label **Restart & Install**). Pops up automatically once per downloaded version when an update reaches `Ready`; confirming saves progress/window state and hands off to restart. Escape or **Later** dismisses without installing.
+- **Manual Update Required:** `update-download-later`, `update-download-confirm` (label **Open Download Page**). Pops up once per version when the install layout requires a manual download (`.deb`, read-only AppImage, or unsupported layout).
 - **Resource preview:** Markdown (`rune-kit::Markdown`, raw HTML dropped), TXT plain text with truncation warning, or PDF modal viewer:
   - keys `pdf-prev`, `pdf-next`, `pdf-zoom-out`, `pdf-zoom-in`, `pdf-open-system`, `preview-close`;
   - image key `pdf-page`, page count ("Page N of M"), error display + system fallback.
@@ -161,7 +164,8 @@ Key elements use descriptive `.key("...")` values referenced by `tests/ui_smoke.
 - Shell: `titlebar`, `app-logo`, `nav-library`, `nav-stats`, `nav-settings`, `toast`, `modal-scrim`, `modal-sheet`.
 - Library/course: `library`, `add-course`, `continue-{id}`, `continue-open-{id}`, `continue-tick-{id}`, `course-card-{id}`, `course-banner-{id}`, `course-open-{id}`, `course-menu-{id}`, `course-actions`, `selected-season`, `chapter-toggle-{id}`, `video-row-{id}`, `video-open-{id}`, `video-tick-{id}`, `video-complete-{id}`.
 - Player/drawer: `player`, `player-top`, `player-controls`, `player-complete`, `play-pause`, `seek`, `seek-back`, `seek-forward`, `mute`, `volume-slider`, `speed`, `fullscreen`, `focus-mode`, `subtitle-overlay`, `player-idle-subtitles`, `up-next-card`, `up-next-play`, `player-side`, `drawer-tab-*`, `note-editor`, `save-note`.
-- Modals: `scan-cancel`, `scan-confirm`, `remove-confirm`, `close-confirm`, `restart-now`, `pdf-prev`, `pdf-next`.
+- Modals: `scan-cancel`, `scan-confirm`, `remove-confirm`, `close-confirm`, `restart-now`, `update-later`, `update-install-confirm`, `update-download-later`, `update-download-confirm`, `pdf-prev`, `pdf-next`.
+- Settings → Updates: `settings-updates`, `update-status`, `update-progress`, `update-check`, `update-install`, `update-download`.
 
 Generate screenshots locally with Rune’s headless CLI flags:
 

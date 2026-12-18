@@ -1,4 +1,4 @@
-//! Co Learn — offline desktop video course companion.
+//! Co Learn — offline-first desktop video course companion.
 
 pub mod app;
 pub mod db;
@@ -10,3 +10,4 @@ pub mod scanner;
 pub mod security;
 pub mod service;
 pub mod ui;
+pub mod updater;

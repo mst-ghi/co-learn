@@ -4,10 +4,10 @@ A compact orientation for coding agents. The normative instructions live in [`AG
 
 ## 60-second context
 
-- **What it is:** Co Learn, an offline native Rust desktop app for local video courses, built with the Rune UI framework (no webview, no JS, no network).
-- **Stack:** Rust edition 2024; Rune + `rune-kit` pinned to git rev `ebedb253f7053833a1dc6d0c00513977654bf944`; SQLite via `rusqlite` (bundled, WAL); PDFium via `pdfium-render`; `image`; `ammonia`; pure-Rust subtitle conversion.
+- **What it is:** Co Learn, an offline-first native Rust desktop app for local video courses, built with the Rune UI framework (no webview, no JS or local server). The only network path is the signed GitHub-release updater via pinned `rune-update`; course data stays local.
+- **Stack:** Rust edition 2024; Rune + `rune-kit` + `rune-update` pinned to git rev `ebedb253f7053833a1dc6d0c00513977654bf944`; SQLite via `rusqlite` (bundled, WAL); PDFium via `pdfium-render`; `image`; `ammonia`; pure-Rust subtitle conversion.
 - **State/UI pattern:** one `AppState` in `src/app.rs`; pure `view` in `src/ui.rs`; all validation/storage in `src/service.rs` + modules.
-- **Data:** local SQLite DB at Rune `AppDirs("co-learn")` data dir (`co-learn.db`), subtitle cache under cache dir; course folders are read-only.
+- **Data:** local SQLite DB at Rune `AppDirs("co-learn")` data dir (`co-learn.db`), updater state (`updater-store.json`), subtitle and update caches under the cache dir (`subtitles/`, `updates/`); course folders are read-only.
 - **Docs:** this wiki + root `README.md`. `PROJECT_SPEC.md` has been removed; do not resurrect or reference it.
 
 ## Commands
@@ -45,16 +45,17 @@ Use a temp `HOME`/copied DB for anything data-mutating. Never corrupt a real use
 | Progress/stats/sessions | `src/service.rs`, `src/format.rs`, `src/app.rs` poll logic |
 | Backup/restore/export | `src/service.rs`, `src/security.rs`, `wiki/Data-and-Storage.md` |
 | Icons/logo/banners/fonts | `src/ui.rs` icons, `assets/`, `src/main.rs`, `src/app.rs` |
-| CI / packaging | `.github/workflows/release.yml`, `Cargo.toml`, `.rune-pin.json`, `wiki/Packaging-and-Release.md` |
+| Automatic updates | `src/updater.rs`, `src/app.rs` hooks/state, `src/main.rs` supervisor hooks, `src/ui.rs` Settings Updates/modals, `tests/ui_smoke.rs`, `.github/workflows/release.yml`, `wiki/Security-and-Privacy.md`, `wiki/Packaging-and-Release.md` |
+| CI / packaging | `.github/workflows/release.yml`, `Cargo.toml`, `.rune-pin.json`, `wiki/Packaging-and-Release.md` (win-zip, signed `latest.json`, `UPDATE_SIGNING_KEY` secret) |
 
 ## Non-negotiable guardrails
 
-1. **Offline only:** no HTTP/network code, no remote assets/CDNs, no telemetry.
+1. **Offline-first; signed updater-only network:** the only outbound HTTP is the pinned `rune-update` updater fetching the Ed25519-signed GitHub-release manifest and SHA-256-verified payloads over HTTPS. No other HTTP/network code, remote assets/CDNs, or telemetry; installation always requires explicit confirmation.
 2. **Course folders are read-only:** scanning, previews, subtitles, and notes never write into them. Subtitle cache goes to app cache; DB/notes to app data.
 3. **No `unsafe`:** `#![forbid(unsafe_code)]`.
 4. **Validate at service boundary:** canonicalize and contain every read path; destinations for backup/restore/export must be absolute, parent-existing, and outside all course roots.
 5. **UI never does I/O:** no `std::fs`, SQL, or process spawning in `src/ui.rs`.
-6. **Keep the Rune pin and lockfile:** don't bump Rune or rewrite `Cargo.lock` by hand; use pinned tooling if updating.
+6. **Keep the Rune pin and lockfile:** don't bump Rune/`rune-update` or rewrite `Cargo.lock` by hand; keep `rune`, `rune-kit`, and `rune-update` on the same pinned revision and use pinned tooling if updating.
 7. **Don't edit released migrations:** add a new migration + bump `LATEST_SCHEMA_VERSION`.
 8. **Sanitize HTML and drop raw Markdown HTML:** notes via `ammonia` allowlist; Markdown preview raw HTML dropped; PDF limits enforced.
 9. **Progress/session rules live in service:** 15 s clamp, 2 s seek-jump ignore (UI), 90% auto-complete crossing and end-of-video completion without auto-uncomplete, 60 s session reuse, local `date_key`.
@@ -100,4 +101,4 @@ Use a temp `HOME`/copied DB for anything data-mutating. Never corrupt a real use
 - [UI and Design](UI-and-Design.md) — screen structure, keys, assets.
 - [Development](Development.md) — recipes and pitfalls.
 - [Testing](Testing.md) — suite map and headless patterns.
-- [Packaging and Release](Packaging-and-Release.md) — CI and release formats.
+- [Packaging and Release](Packaging-and-Release.md) — CI, release formats, and signed update manifest.

@@ -191,14 +191,23 @@ How watch time is recorded:
 - **Reset shortcuts** restores defaults.
 - Shortcuts are not captured while a note/title input is focused; conflicts are rejected.
 
+### Updates
+
+- Co Learn checks for signed updates shortly after launch (about 10 seconds) and every 6 hours. Newer updates are downloaded and verified in the background.
+- **Installation always asks first.** When an update is downloaded and verified, a confirmation dialog offers **Restart & Install** or **Later**. Restarting saves your progress and window state, closes the app, applies the update, and relaunches.
+- **Settings → Updates** shows the current version, live status/progress, and a **Check for Updates** button. **Install Update…** opens the confirmation dialog for a ready update.
+- Update support depends on how Co Learn is installed: writable AppImages and per-user Windows setup installs can update in place. `.deb` installs, read-only AppImages, and layouts Co Learn cannot replace safely show **Open Download Page** instead; the download opens in your browser only after you confirm. MSIX installs are updated manually.
+- Updates use HTTPS to GitHub Releases with Ed25519-signed manifests and SHA-256-verified payloads. There is no telemetry, remote course content, or study-data upload.
+
 ### Local data
 
 - **Clear subtitle cache** asks for confirmation and removes generated VTT cache files. The next subtitle load regenerates them.
 - Close confirmation is always enabled: closing while a video is playing warns before quitting (and closing saves current progress).
+- Updater state (`updater-store.json`) lives in the app data directory and staged updates live under the app cache `updates/`; course folders are never modified.
 
 ### About
 
-Shows the app version, bundled fonts (Inter, Vazirmatn), and PDFium attribution note.
+Shows the app version, an offline-first note with signed update checks as the only network feature, bundled fonts (Inter, Vazirmatn), and PDFium attribution note.
 
 ## Exporting notes
 

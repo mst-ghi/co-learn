@@ -5,7 +5,7 @@ This page is the contributor workflow guide: setup, conventions, common change r
 ## Environment
 
 - **Rust 1.99.1** (edition 2024), Cargo.
-- Rune is pinned to git rev `ebedb253f7053833a1dc6d0c00513977654bf944` in `Cargo.toml`; `.rune-pin.json` records the same rev and required patches (`[]`).
+- Rune, `rune-kit`, and `rune-update` are pinned to git rev `ebedb253f7053833a1dc6d0c00513977654bf944` in `Cargo.toml`; `.rune-pin.json` records the same rev and required patches (`[]`). The `rune-update-sign` tool at the same rev is installed only in CI to sign update manifests.
 - Optional Rune CLI for pin checking/bundling:
 
   ```sh
@@ -48,9 +48,10 @@ Do not skip tests because the change is "just UI" — headless UI smoke tests an
 
 | File | Owns | Do not put here |
 | --- | --- | --- |
-| `src/main.rs` | App entry, Rune `AppSpec`, scenes, fonts, icon, titlebar config | Business logic |
-| `src/app.rs` | `AppState`, screens/modals, user actions, lifecycle hooks, polling, shortcuts | SQL, filesystem access, raw widget styling |
-| `src/ui.rs` | View functions, widgets, colors, titlebar, screens, modals, icons | DB/filesystem calls, stateful side effects |
+| `src/main.rs` | App entry, Rune `AppSpec`, scenes, fonts, icon, titlebar config, updater supervisor/quit hooks | Business logic |
+| `src/app.rs` | `AppState`, screens/modals, user actions, lifecycle hooks, updater state, polling, shortcuts | SQL, filesystem access, raw widget styling |
+| `src/ui.rs` | View functions, widgets, colors, titlebar, screens, modals, update settings/dialogs, icons | DB/filesystem calls, network, stateful side effects |
+| `src/updater.rs` | Signed GitHub-release update checks/downloads, Ed25519 trust policy, persistent updater state, confirmation-gated install handoff | UI code, extra network clients, telemetry, course writes |
 | `src/service.rs` | Public app API, validation, transactions, scanning orchestration, backup/restore, export | Direct UI/Rune widget code |
 | `src/scanner.rs` | Folder scan, `course.json`, natural ordering, resource attachment, cover detection | Database writes |
 | `src/resources.rs` | Resource kinds, language tags, decoding, SRT/ASS→VTT, VTT parser, cue matching, cache name | UI or DB |
@@ -100,7 +101,7 @@ Rules of thumb:
 
 ### Security
 
-- No network crates or runtime fetch. No CDN assets.
+- No general network crates, runtime fetch, telemetry, or CDN assets. The only allowed network dependency is the pinned `rune-update` updater (HTTPS to GitHub Releases for the signed manifest and verified payloads).
 - No `unsafe` code (`#![forbid(unsafe_code)]`).
 - New HTML rendering must sanitize or drop raw HTML; notes allowlist lives in `security.rs`.
 - External URLs go through `validate_external_url` (`http`, `https`, `mailto` only).
@@ -117,9 +118,9 @@ Rules of thumb:
 
 ### Dependencies and pinning
 
-- Prefer existing crates. Do not add an HTTP client, async runtime, or heavyweight framework.
+- Prefer existing crates. Do not add an HTTP client, async runtime, or heavyweight framework; the pinned `rune-update` updater is the only network exception.
 - Keep `Cargo.lock` committed.
-- Do not bump Rune manually without checking `.rune-pin.json` and CI; use the pinned CLI `rune pins sync`/`rune check` workflow if updating the revision.
+- Do not bump Rune or `rune-update` manually without checking `.rune-pin.json` and CI; keep `rune`, `rune-kit`, and `rune-update` on the same revision and use the pinned CLI workflow if updating.
 
 ## Common change recipes
 
@@ -155,6 +156,14 @@ Rules of thumb:
 4. Give interactive elements keys/labels and add `tests/ui_smoke.rs` coverage (and update `/tmp` snapshots).
 5. Update [UI and Design](UI-and-Design.md) and `--list-scenes` if adding a scene.
 6. Check both dark and light themes (e.g., `--snap` with system dark/light or `--theme`).
+
+### Updater / update UI change
+
+1. Adjust updater configuration, trust policy, state mapping, or runtime orchestration in `src/updater.rs` (keep Ed25519 signature verification required and `auto_install_on_ready=false`).
+2. Wire state/actions and quit hooks in `src/app.rs`; keep Linux/Windows `--apply-update` supervisor and installer hooks early in `src/main.rs` before GUI startup.
+3. Keep Settings → Updates and update modals in `src/ui.rs` pure (clients dispatch actions only); preserve stable keys (`update-status`, `update-progress`, `update-check`, `update-install`, `update-download`, `update-install-confirm`, `update-download-confirm`, etc.).
+4. Add updater logic unit tests in `src/updater.rs` and UI smoke coverage in `tests/ui_smoke.rs`; never use network or real signing keys in tests.
+5. Update CI manifest packaging in `.github/workflows/release.yml` (`win-zip`, signed `latest.json`, `UPDATE_SIGNING_KEY` secret) and sync `wiki/Security-and-Privacy.md`, `wiki/Packaging-and-Release.md`, `wiki/User-Guide.md`, and `wiki/UI-and-Design.md`.
 
 ### Replace the logo or default banner
 

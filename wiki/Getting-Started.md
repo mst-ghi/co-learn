@@ -115,9 +115,11 @@ Co Learn uses Rune's app directories for the app id `co-learn`:
 | Restore backup | Previous database saved during restore | `<data>/co-learn.db.bak` |
 | Restore staging | Temporary staged database before restart | `<data>/co-learn.db.restore` |
 | Subtitle cache | Generated VTT files | `<cache>/subtitles/<sha256>.vtt` |
+| Update staging | Downloaded, verified update payloads | `<cache>/updates/` |
+| Updater state | Updater sequence and staged-ready state (not SQLite) | `<data>/updater-store.json` |
 | Logs | Application logs directory | `<logs>` |
 
-On Linux these resolve under `~/.local/share/co-learn`, `~/.cache/co-learn`, and `~/.local/state/co-learn` (or the platform-standard equivalents Rune resolves). The exact database path is always visible in **Settings → Database**. If app directories cannot be resolved, the app falls back to `.co-learn/{data,cache,logs}` under the current working directory.
+On Linux these resolve under `~/.local/share/co-learn`, `~/.cache/co-learn`, and `~/.local/state/co-learn` (or the platform-standard equivalents Rune resolves). The exact database path is always visible in **Settings → Database**. Update status and manual checks are under **Settings → Updates**; streamed update checks only run in packaged installs that support automatic updates (a source checkout shows updates as Disabled). If app directories cannot be resolved, the app falls back to `.co-learn/{data,cache,logs}` under the current working directory.
 
 When testing with temporary data, set `HOME` (or the platform's app-data env) to a disposable directory so you never touch your real library database. Headless runs do not require a display server. See [Testing](Testing.md) and [Development](Development.md) for snapshot commands.
 

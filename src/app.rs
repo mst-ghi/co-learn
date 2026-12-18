@@ -112,6 +112,7 @@ pub struct AppState {
     pub subtitle_track: Option<SubtitleTrack>,
     pub subtitle_text: String,
     pub player_tab: PlayerTab,
+    pub player_drawer_open: bool,
     pub focus_mode: bool,
     pub display_time: f64,
     pub waker: Option<Waker>,
@@ -232,6 +233,7 @@ pub fn open_with_paths(paths: AppPaths) -> AppState {
         subtitle_track: None,
         subtitle_text: String::new(),
         player_tab: PlayerTab::Notes,
+        player_drawer_open: false,
         focus_mode: false,
         display_time: 0.0,
         waker: None,
@@ -396,6 +398,7 @@ impl AppState {
         self.video_detail = None;
         self.subtitle_track = None;
         self.subtitle_text.clear();
+        self.player_drawer_open = false;
         self.focus_mode = false;
         let course_id = self.course.as_ref().map(|c| c.id);
         if let Some(id) = course_id {
@@ -569,6 +572,8 @@ impl AppState {
         if start_at > 0.0 {
             player.seek(start_at);
         }
+        // Start playing as soon as the player page opens.
+        player.play();
         self.resources = detail.resources.clone();
         self.notes = service
             .list_notes(Some(NoteFilter {
@@ -586,6 +591,7 @@ impl AppState {
         self.subtitle_track = None;
         self.subtitle_text.clear();
         self.player_tab = PlayerTab::Notes;
+        self.player_drawer_open = false;
         self.focus_mode = false;
         self.display_time = start_at;
         self.last_time = start_at;
@@ -711,10 +717,34 @@ impl AppState {
         }
     }
 
+    pub fn set_volume(&mut self, volume: f32) {
+        if let Some(player) = self.player.as_ref() {
+            let next = volume.clamp(0.0, 1.0);
+            player.set_volume(next);
+            if next > 0.0 && player.muted() {
+                player.set_muted(false);
+            }
+        }
+    }
+
     pub fn toggle_mute(&mut self) {
         if let Some(player) = self.player.as_ref() {
             player.set_muted(!player.muted());
         }
+    }
+
+    pub fn toggle_player_drawer(&mut self, tab: PlayerTab) {
+        if self.player_drawer_open && self.player_tab == tab {
+            self.player_drawer_open = false;
+        } else {
+            self.player_tab = tab;
+            self.player_drawer_open = true;
+        }
+    }
+
+    pub fn open_new_note_drawer(&mut self) {
+        self.player_drawer_open = true;
+        self.new_note();
     }
 
     pub fn toggle_complete(&mut self, video_id: i64) {
@@ -802,6 +832,7 @@ impl AppState {
         self.note_last_key = String::new();
         self.note_dirty_since = None;
         self.player_tab = PlayerTab::Notes;
+        self.player_drawer_open = true;
     }
 
     pub fn edit_note(&mut self, note_id: i64) {
@@ -821,6 +852,7 @@ impl AppState {
         self.note_last_key = format!("{}\u{0}{}", self.note_title.text, self.note_edit.text);
         self.note_dirty_since = None;
         self.player_tab = PlayerTab::Notes;
+        self.player_drawer_open = true;
     }
 
     pub fn clear_note_editor(&mut self) {
@@ -1369,7 +1401,10 @@ pub fn on_key(s: &mut AppState, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     match &event.key {
         Key::Escape => {
-            if s.focus_mode {
+            if matches!(s.screen, Screen::Player(_)) && s.player_drawer_open {
+                s.player_drawer_open = false;
+                true
+            } else if s.focus_mode {
                 s.focus_mode = false;
                 true
             } else if matches!(s.screen, Screen::Player(_)) {

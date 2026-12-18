@@ -8,8 +8,8 @@ use crate::models::*;
 use rune::Color;
 use rune::tok::{self, type_};
 use rune::{
-    Align, Block, Cx, Direction, El, FileDialogOptions, Mark, ScrollSpec, Side, Spring, Stagger,
-    SurfaceFit, TextStyle, Transition, Tx, col, el, oklch, row, text,
+    Align, Block, Cx, Direction, El, FileDialogOptions, Icon, Mark, ScrollSpec, Side, Spring,
+    Stagger, SurfaceFit, TextStyle, Transition, Tx, col, el, icon, oklch, row, text,
 };
 use rune_kit::{BarChart, Kit, LineChart, Markdown, TextArea, TextInput};
 use std::path::PathBuf;
@@ -510,7 +510,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let screen = match &s.screen {
         Screen::Library => library_view(s, c, window_width),
         Screen::Course(_) => course_view(s, c, window_width),
-        Screen::Player(_) => player_view(s, c, dark),
+        Screen::Player(_) => player_view(s, c, dark, window_width),
         Screen::Stats => stats_view(s, c, dark),
         Screen::Settings => settings_view(s, c),
     };
@@ -1258,7 +1258,326 @@ fn empty_state(c: Colors, message: &str) -> El {
 // Player
 // --------------------------------------------------------------------------
 
-fn player_view(s: &AppState, c: Colors, dark: bool) -> El {
+static ICON_ARROW_LEFT: Icon = Icon {
+    name: "co-arrow-left",
+    view: 24.0,
+    body: r#"<path d="M19 12H5M11 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+static ICON_PLAY: Icon = Icon {
+    name: "co-play",
+    view: 24.0,
+    body: r#"<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10-6.5a1 1 0 0 0 0-1.72l-10-6.5A1 1 0 0 0 8 5.5Z" fill="currentColor"/>"#,
+};
+static ICON_PAUSE: Icon = Icon {
+    name: "co-pause",
+    view: 24.0,
+    body: r#"<rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor"/>"#,
+};
+static ICON_REWIND: Icon = Icon {
+    name: "co-rewind",
+    view: 24.0,
+    body: r#"<path d="M11 18V6l-8 6 8 6Z" fill="currentColor"/><path d="M20 18V6l-8 6 8 6Z" fill="currentColor"/>"#,
+};
+static ICON_FORWARD: Icon = Icon {
+    name: "co-forward",
+    view: 24.0,
+    body: r#"<path d="M13 18V6l8 6-8 6Z" fill="currentColor"/><path d="M4 18V6l8 6-8 6Z" fill="currentColor"/>"#,
+};
+static ICON_CHECK_CIRCLE: Icon = Icon {
+    name: "co-check-circle",
+    view: 24.0,
+    body: r#"<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="m8.3 12.4 2.5 2.5 4.9-5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+static ICON_NOTES: Icon = Icon {
+    name: "co-notes",
+    view: 24.0,
+    body: r#"<path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 12h8M8 16h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+};
+static ICON_NOTE_ADD: Icon = Icon {
+    name: "co-note-add",
+    view: 24.0,
+    body: r#"<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M18 2v6M15 5h6M8 13h8M8 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+};
+static ICON_FILE: Icon = Icon {
+    name: "co-file",
+    view: 24.0,
+    body: r#"<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 2v6h6M8 13h8M8 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+};
+static ICON_INFO: Icon = Icon {
+    name: "co-info",
+    view: 24.0,
+    body: r#"<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v5M12 7.5h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+};
+static ICON_FOCUS: Icon = Icon {
+    name: "co-focus",
+    view: 24.0,
+    body: r#"<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+static ICON_FULLSCREEN: Icon = Icon {
+    name: "co-fullscreen",
+    view: 24.0,
+    body: r#"<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+static ICON_VOLUME: Icon = Icon {
+    name: "co-volume",
+    view: 24.0,
+    body: r#"<path d="M11 5 6 9H3v6h3l5 4V5Z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+};
+static ICON_VOLUME_OFF: Icon = Icon {
+    name: "co-volume-off",
+    view: 24.0,
+    body: r#"<path d="M11 5 6 9H3v6h3l5 4V5Z" fill="currentColor"/><path d="m16 9 5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+};
+static ICON_SPEED: Icon = Icon {
+    name: "co-speed",
+    view: 24.0,
+    body: r#"<path d="M4.5 18a9 9 0 1 1 15 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m12 14 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/>"#,
+};
+static ICON_CLOSE: Icon = Icon {
+    name: "co-close",
+    view: 24.0,
+    body: r#"<path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+};
+
+fn video_icon_button(
+    c: Colors,
+    key: impl Into<String>,
+    icon_def: &'static Icon,
+    label: impl Into<String>,
+    active: bool,
+    primary: bool,
+    handler: impl Fn(&mut AppState) + 'static,
+) -> El {
+    let key = key.into();
+    let label = label.into();
+    let size = if primary { 42.0 } else { 34.0 };
+    let icon_size = if primary { 19.0 } else { 17.0 };
+    let bg = if primary || active {
+        c.accent
+    } else {
+        Color::BLACK.alpha(0.42)
+    };
+    let fg = if primary || active {
+        c.accent_text
+    } else {
+        Color::WHITE
+    };
+    let hover = if primary || active {
+        c.accent.alpha(0.88)
+    } else {
+        Color::BLACK.alpha(0.64)
+    };
+    let press = if primary || active {
+        c.accent.alpha(0.76)
+    } else {
+        Color::BLACK.alpha(0.78)
+    };
+    el().key(key)
+        .role("button")
+        .label(label.clone())
+        .help(label)
+        .focusable(true)
+        .size(size, size)
+        .center()
+        .radius(size / 2.0)
+        .fill(bg)
+        .hover(hover)
+        .press(press)
+        .press_scale(0.94)
+        .child(icon(icon_def, icon_size).color(fg).a11y_hidden())
+        .on_press(move |s: &mut AppState| handler(s))
+}
+
+fn video_icon_button_tx(
+    c: Colors,
+    key: impl Into<String>,
+    icon_def: &'static Icon,
+    label: impl Into<String>,
+    active: bool,
+    primary: bool,
+    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
+) -> El {
+    let key = key.into();
+    let label = label.into();
+    let size = if primary { 42.0 } else { 34.0 };
+    let icon_size = if primary { 19.0 } else { 17.0 };
+    let bg = if primary || active {
+        c.accent
+    } else {
+        Color::BLACK.alpha(0.42)
+    };
+    let fg = if primary || active {
+        c.accent_text
+    } else {
+        Color::WHITE
+    };
+    el().key(key)
+        .role("button")
+        .label(label.clone())
+        .help(label)
+        .focusable(true)
+        .size(size, size)
+        .center()
+        .radius(size / 2.0)
+        .fill(bg)
+        .hover(if primary || active {
+            c.accent.alpha(0.88)
+        } else {
+            Color::BLACK.alpha(0.64)
+        })
+        .press(if primary || active {
+            c.accent.alpha(0.76)
+        } else {
+            Color::BLACK.alpha(0.78)
+        })
+        .press_scale(0.94)
+        .child(icon(icon_def, icon_size).color(fg).a11y_hidden())
+        .on_press(move |s: &mut AppState, tx: &mut Tx| handler(s, tx))
+}
+
+fn panel_icon_button(
+    c: Colors,
+    key: impl Into<String>,
+    icon_def: &'static Icon,
+    label: impl Into<String>,
+    active: bool,
+    handler: impl Fn(&mut AppState) + 'static,
+) -> El {
+    let key = key.into();
+    let label = label.into();
+    let fg = if active { c.accent_text } else { c.text };
+    el().key(key)
+        .role("button")
+        .label(label.clone())
+        .help(label)
+        .focusable(true)
+        .size(30.0, 30.0)
+        .center()
+        .radius(8.0)
+        .fill(if active { c.accent } else { c.bg })
+        .hover(if active {
+            c.accent.alpha(0.88)
+        } else {
+            c.hover
+        })
+        .press(if active {
+            c.accent.alpha(0.76)
+        } else {
+            c.press
+        })
+        .press_scale(0.94)
+        .child(icon(icon_def, 15.0).color(fg).a11y_hidden())
+        .on_press(move |s: &mut AppState| handler(s))
+}
+
+fn player_speed_button(rate: f32) -> El {
+    let label = format!("Playback speed {}x", rate);
+    el().key("speed")
+        .role("button")
+        .label(label.clone())
+        .help(format!("{label} — click to change"))
+        .focusable(true)
+        .h(34.0)
+        .px(10.0)
+        .gap(5.0)
+        .center_y()
+        .radius(17.0)
+        .fill(Color::BLACK.alpha(0.42))
+        .hover(Color::BLACK.alpha(0.64))
+        .press(Color::BLACK.alpha(0.78))
+        .press_scale(0.95)
+        .child(icon(&ICON_SPEED, 16.0).color(Color::WHITE).a11y_hidden())
+        .child(
+            text(format!("{rate}x"))
+                .font(TextStyle::new(11.5, 600.0))
+                .color(Color::WHITE),
+        )
+        .on_press(|s: &mut AppState| s.cycle_speed())
+}
+
+fn seek_slider(c: Colors, time: f64, total: f64, pct: i64, width: f32) -> El {
+    let width = width.max(120.0);
+    let progress = (pct.clamp(0, 100) as f32) / 100.0;
+    let fill_width = (progress * width).max(if pct > 0 { 4.0 } else { 0.0 });
+    let knob_x = (progress * (width - 12.0)).clamp(0.0, (width - 12.0).max(0.0));
+    el().key("seek")
+        .role("slider")
+        .label("Playback position")
+        .range_value(time, 0.0, total.max(0.001))
+        .a11y_value(format!("{} / {}", format_clock(time), format_clock(total)))
+        .w(width)
+        .h(18.0)
+        .radius(9.0)
+        .fill(Color::WHITE.alpha(0.22))
+        .on_set_value(|s: &mut AppState, value, _| s.seek_to(value))
+        .on_drag(move |s: &mut AppState, d: &mut rune::Drag, tx: &mut Tx| {
+            let travel = (width - 12.0).max(1.0);
+            let fraction = ((d.x - 6.0) / travel).clamp(0.0, 1.0) as f64;
+            match d.phase {
+                rune::Phase::Down | rune::Phase::Move => {
+                    s.seek_fraction(fraction, false);
+                    tx.instant();
+                }
+                rune::Phase::Up => {
+                    if !d.cancelled() {
+                        s.seek_fraction(fraction, true);
+                    }
+                }
+            }
+        })
+        .child(
+            el().h(18.0)
+                .radius(9.0)
+                .fill(c.accent)
+                .w(fill_width.max(2.0)),
+        )
+        .child(
+            el().size(12.0, 12.0)
+                .radius(6.0)
+                .fill(Color::WHITE)
+                .absolute(knob_x, 3.0)
+                .a11y_hidden(),
+        )
+}
+
+fn volume_slider(c: Colors, volume: f32, width: f32) -> El {
+    let width = width.max(60.0);
+    let clamped = volume.clamp(0.0, 1.0);
+    let fill_width = (clamped * width).max(if clamped > 0.0 { 3.0 } else { 0.0 });
+    el().key("volume-slider")
+        .role("slider")
+        .label("Volume")
+        .range_value(clamped as f64, 0.0, 1.0)
+        .a11y_value(format!("{}%", (clamped * 100.0).round() as i32))
+        .w(width)
+        .h(16.0)
+        .radius(8.0)
+        .fill(Color::WHITE.alpha(0.22))
+        .on_set_value(|s: &mut AppState, value, _| s.set_volume(value as f32))
+        .on_drag(move |s: &mut AppState, d: &mut rune::Drag, tx: &mut Tx| {
+            let travel = (width - 8.0).max(1.0);
+            let fraction = ((d.x - 4.0) / travel).clamp(0.0, 1.0);
+            match d.phase {
+                rune::Phase::Down | rune::Phase::Move => {
+                    s.set_volume(fraction);
+                    tx.instant();
+                }
+                rune::Phase::Up => {
+                    if !d.cancelled() {
+                        s.set_volume(fraction);
+                    }
+                }
+            }
+        })
+        .child(
+            el().h(16.0)
+                .radius(8.0)
+                .fill(c.accent)
+                .w(fill_width.max(2.0)),
+        )
+}
+
+fn player_view(s: &AppState, c: Colors, dark: bool, window_width: f32) -> El {
     let Some(detail) = &s.video_detail else {
         return empty_state(c, "No video selected");
     };
@@ -1287,253 +1606,370 @@ fn player_view(s: &AppState, c: Colors, dark: bool) -> El {
         0
     };
 
-    let mut left = col()
-        .key("player-left")
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .min_h(0.0)
-        .gap(7.0);
-    left = left.child(
-        row()
-            .gap(8.0)
-            .center_y()
-            .child(button(c, "player-back", "← Back", false, |s| {
-                s.leave_player()
-            }))
-            .child(
-                text(title)
-                    .font(TextStyle::new(16.0, 650.0))
-                    .color(c.text)
-                    .dir(Direction::Ltr),
-            )
-            .child(el().grow(1.0))
-            .child(tiny_button(
-                c,
-                "player-complete",
-                if completed {
-                    "Completed ✓"
-                } else {
-                    "Mark completed"
-                },
-                move |s| s.toggle_complete(video_id),
-            )),
-    );
+    let mut root = col().key("player").w_full().h_full().fill(Color::BLACK);
 
-    let mut video_area = el()
-        .key("video-wrap")
-        .w_full()
-        .h(360.0)
-        .radius(10.0)
-        .fill(Color::BLACK);
+    let mut stage = el().key("video-wrap").w_full().h_full().fill(Color::BLACK);
     if let Some(player) = &s.player {
-        video_area = video_area.child(
+        stage = stage.child(
             el().key("video-surface")
                 .w_full()
-                .h(420.0)
-                .video(player, rune::SurfaceFit::Fit),
+                .h_full()
+                .video(player, SurfaceFit::Fit),
         );
     } else {
-        video_area = video_area.child(
+        stage = stage.child(
             col()
                 .w_full()
-                .h(420.0)
+                .h_full()
                 .center()
                 .child(text("No video loaded").color(Color::WHITE)),
         );
     }
-    if !s.subtitle_text.is_empty() {
-        video_area = video_area.child(
+    root = root.child(stage);
+
+    let subtitle = if !s.subtitle_text.is_empty() {
+        Some(
             col()
                 .key("subtitle-overlay")
-                .absolute(16.0, 250.0)
-                .w(540.0)
-                .center()
-                .padding(8.0)
-                .radius(6.0)
-                .fill(Color::BLACK.alpha(0.62))
+                .px(12.0)
+                .py(6.0)
+                .radius(8.0)
+                .fill(Color::BLACK.alpha(0.68))
+                .max_w_frac(0.72)
                 .child(
                     text(s.subtitle_text.clone())
-                        .font(TextStyle::new(17.0, 550.0))
+                        .font(TextStyle::new(19.0, 560.0))
                         .color(Color::WHITE)
                         .wrap(),
                 ),
-        );
-    }
-    left = left.child(video_area);
-
-    let slider = el()
-        .key("seek")
-        .role("slider")
-        .label("Playback position")
-        .range_value(time, 0.0, total.max(0.001))
-        .a11y_value(format!("{} / {}", format_clock(time), format_clock(total)))
-        .w(280.0)
-        .h(16.0)
-        .radius(8.0)
-        .fill(c.track)
-        .on_set_value(|s: &mut AppState, value, _| s.seek_to(value))
-        .on_drag(|s: &mut AppState, d: &mut rune::Drag, tx: &mut Tx| {
-            let fraction = ((d.x - 8.0) / (280.0 - 16.0)).clamp(0.0, 1.0) as f64;
-            match d.phase {
-                rune::Phase::Down | rune::Phase::Move => {
-                    s.seek_fraction(fraction, false);
-                    tx.instant();
-                }
-                rune::Phase::Up => {
-                    if !d.cancelled() {
-                        s.seek_fraction(fraction, true);
-                    }
-                }
-            }
-        })
-        .child(
-            el().h(16.0)
-                .radius(8.0)
-                .fill(c.accent)
-                .w(((pct as f32 / 100.0) * 280.0).max(2.0)),
-        );
-
-    let controls_primary = row()
-        .key("player-controls")
-        .w_full()
-        .gap(6.0)
-        .center_y()
-        .child(button(
-            c,
-            "play-pause",
-            if playing { "Pause" } else { "Play" },
-            true,
-            |s| s.toggle_play(),
-        ))
-        .child(button(c, "seek-back", "-5s", false, |s| s.seek_by(-5.0)))
-        .child(button(c, "seek-forward", "+5s", false, |s| s.seek_by(5.0)))
-        .child(slider)
-        .child(muted_text(
-            format!(
-                "{} / {}",
-                format_clock(time),
-                if total > 0.0 {
-                    format_clock(total)
-                } else {
-                    "--:--".into()
-                }
-            ),
-            c.muted,
-        ));
-    let controls_secondary = row()
-        .key("player-controls-2")
-        .w_full()
-        .gap(6.0)
-        .center_y()
-        .child(button(c, "speed", format!("{rate}x"), false, |s| {
-            s.cycle_speed()
-        }))
-        .child(button(
-            c,
-            "mute",
-            if muted { "Unmute" } else { "Mute" },
-            false,
-            |s| s.toggle_mute(),
-        ))
-        .child(button(c, "volume-down", "Vol -", false, |s| {
-            s.adjust_volume(-0.1)
-        }))
-        .child(button(c, "volume-up", "Vol +", false, |s| {
-            s.adjust_volume(0.1)
-        }))
-        .child(muted_text(
-            format!("{}%", (volume * 100.0).round() as i32),
-            c.muted,
-        ))
-        .child(button_tx(c, "fullscreen", "Fullscreen", false, |_, tx| {
-            tx.toggle_full_screen()
-        }))
-        .child(button(
-            c,
-            "focus-mode",
-            if s.focus_mode { "Exit Focus" } else { "Focus" },
-            false,
-            |s| s.focus_mode = !s.focus_mode,
-        ));
-    left = left.child(controls_primary).child(controls_secondary);
+        )
+    } else {
+        None
+    };
 
     if s.focus_mode {
-        return row()
-            .key("player-focus")
+        if let Some(sub) = subtitle {
+            root = root.child(
+                col()
+                    .key("player-focus-subtitles")
+                    .absolute(0.0, 0.0)
+                    .w_full()
+                    .h_full()
+                    .justify_end()
+                    .items_center()
+                    .padding(28.0)
+                    .child(sub),
+            );
+        }
+    } else {
+        let top_bar = row()
+            .key("player-top")
             .w_full()
-            .h_full()
-            .padding(16.0)
-            .fill(c.bg)
-            .child(left);
+            .gap(8.0)
+            .center_y()
+            .child(video_icon_button(
+                c,
+                "player-back",
+                &ICON_ARROW_LEFT,
+                "Back",
+                false,
+                false,
+                |s| s.leave_player(),
+            ))
+            .child(
+                row()
+                    .key("player-title-chip")
+                    .px(10.0)
+                    .py(5.0)
+                    .radius(10.0)
+                    .fill(Color::BLACK.alpha(0.42))
+                    .max_w_frac(0.42)
+                    .shrink()
+                    .child(
+                        text(title)
+                            .font(TextStyle::new(14.5, 650.0))
+                            .color(Color::WHITE)
+                            .dir(Direction::Ltr)
+                            .wrap(),
+                    ),
+            )
+            .child(el().grow(1.0))
+            .child(
+                row()
+                    .gap(5.0)
+                    .center_y()
+                    .child(video_icon_button(
+                        c,
+                        "player-complete",
+                        &ICON_CHECK_CIRCLE,
+                        if completed {
+                            "Completed"
+                        } else {
+                            "Mark completed"
+                        },
+                        completed,
+                        false,
+                        move |s| s.toggle_complete(video_id),
+                    ))
+                    .child(video_icon_button(
+                        c,
+                        "player-notes",
+                        &ICON_NOTES,
+                        "Notes",
+                        s.player_drawer_open && s.player_tab == PlayerTab::Notes,
+                        false,
+                        |s| s.toggle_player_drawer(PlayerTab::Notes),
+                    ))
+                    .child(video_icon_button(
+                        c,
+                        "add-note",
+                        &ICON_NOTE_ADD,
+                        "Add note",
+                        false,
+                        false,
+                        |s| s.open_new_note_drawer(),
+                    ))
+                    .child(video_icon_button(
+                        c,
+                        "player-resources",
+                        &ICON_FILE,
+                        "Resources",
+                        s.player_drawer_open && s.player_tab == PlayerTab::Resources,
+                        false,
+                        |s| s.toggle_player_drawer(PlayerTab::Resources),
+                    ))
+                    .child(video_icon_button(
+                        c,
+                        "player-info",
+                        &ICON_INFO,
+                        "Info",
+                        s.player_drawer_open && s.player_tab == PlayerTab::Info,
+                        false,
+                        |s| s.toggle_player_drawer(PlayerTab::Info),
+                    ))
+                    .child(video_icon_button(
+                        c,
+                        "focus-mode",
+                        &ICON_FOCUS,
+                        if s.focus_mode {
+                            "Exit focus mode"
+                        } else {
+                            "Focus mode"
+                        },
+                        s.focus_mode,
+                        false,
+                        |s| {
+                            s.focus_mode = !s.focus_mode;
+                            if s.focus_mode {
+                                s.player_drawer_open = false;
+                            }
+                        },
+                    )),
+            );
+
+        let slider_width = (window_width - 178.0).max(140.0);
+        let controls_bar = col()
+            .key("player-controls")
+            .w_full()
+            .gap(7.0)
+            .padding(10.0)
+            .radius(14.0)
+            .fill(Color::BLACK.alpha(0.55))
+            .child(
+                row()
+                    .w_full()
+                    .gap(10.0)
+                    .center_y()
+                    .child(
+                        text(format_clock(time))
+                            .font(TextStyle::new(12.5, 550.0))
+                            .color(Color::WHITE),
+                    )
+                    .child(seek_slider(c, time, total, pct, slider_width))
+                    .child(
+                        text(if total > 0.0 {
+                            format_clock(total)
+                        } else {
+                            "--:--".into()
+                        })
+                        .font(TextStyle::new(12.5, 550.0))
+                        .color(Color::WHITE.alpha(0.65)),
+                    ),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .gap(8.0)
+                    .center_y()
+                    .child(video_icon_button(
+                        c,
+                        "play-pause",
+                        if playing { &ICON_PAUSE } else { &ICON_PLAY },
+                        if playing { "Pause" } else { "Play" },
+                        false,
+                        true,
+                        |s| s.toggle_play(),
+                    ))
+                    .child(video_icon_button(
+                        c,
+                        "seek-back",
+                        &ICON_REWIND,
+                        "Back 5 seconds",
+                        false,
+                        false,
+                        |s| s.seek_by(-5.0),
+                    ))
+                    .child(video_icon_button(
+                        c,
+                        "seek-forward",
+                        &ICON_FORWARD,
+                        "Forward 5 seconds",
+                        false,
+                        false,
+                        |s| s.seek_by(5.0),
+                    ))
+                    .child(el().grow(1.0))
+                    .child(video_icon_button(
+                        c,
+                        "mute",
+                        if muted {
+                            &ICON_VOLUME_OFF
+                        } else {
+                            &ICON_VOLUME
+                        },
+                        if muted { "Unmute" } else { "Mute" },
+                        muted,
+                        false,
+                        |s| s.toggle_mute(),
+                    ))
+                    .child(volume_slider(c, volume, 96.0))
+                    .child(player_speed_button(rate))
+                    .child(video_icon_button_tx(
+                        c,
+                        "fullscreen",
+                        &ICON_FULLSCREEN,
+                        "Fullscreen",
+                        false,
+                        false,
+                        |_, tx| tx.toggle_full_screen(),
+                    )),
+            );
+
+        let mut bottom_section = col().w_full().gap(10.0).items_center();
+        if let Some(sub) = subtitle {
+            bottom_section = bottom_section.child(sub);
+        }
+        bottom_section = bottom_section.child(controls_bar);
+
+        root = root.child(
+            col()
+                .key("player-overlay")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .justify_between()
+                .px(14.0)
+                .py(12.0)
+                .child(top_bar)
+                .child(bottom_section),
+        );
     }
 
-    let side = col()
-        .key("player-side")
-        .w(330.0)
-        .h_full()
-        .min_h(0.0)
-        .gap(6.0)
-        .padding(8.0)
-        .radius(10.0)
-        .fill(c.card)
-        .border(1.0, c.border);
-    let side = side.child(
-        row()
-            .gap(6.0)
-            .child(tab_button(
-                c,
-                "tab-notes",
-                "Notes",
-                s.player_tab == PlayerTab::Notes,
-                |s| s.player_tab = PlayerTab::Notes,
-            ))
-            .child(tab_button(
-                c,
-                "tab-resources",
-                "Resources",
-                s.player_tab == PlayerTab::Resources,
-                |s| s.player_tab = PlayerTab::Resources,
-            ))
-            .child(tab_button(
-                c,
-                "tab-info",
-                "Info",
-                s.player_tab == PlayerTab::Info,
-                |s| s.player_tab = PlayerTab::Info,
-            )),
-    );
-    let side_body = match s.player_tab {
-        PlayerTab::Notes => notes_tab(s, c, &kit, time, playing),
-        PlayerTab::Resources => resources_tab(s, c),
-        PlayerTab::Info => info_tab(s, c, detail, time, total),
-    };
-    let side = side.child(
-        el().key("player-side-body")
-            .w_full()
-            .grow(1.0)
+    if s.player_drawer_open && !s.focus_mode {
+        let drawer_width = 380.0_f32.min((window_width - 80.0).max(300.0));
+        let side_body = match s.player_tab {
+            PlayerTab::Notes => notes_tab(s, c, &kit, time, playing),
+            PlayerTab::Resources => resources_tab(s, c),
+            PlayerTab::Info => info_tab(s, c, detail, time, total),
+        };
+        let drawer = col()
+            .key("player-side")
+            .w(drawer_width)
+            .h_full()
             .min_h(0.0)
-            .child(side_body),
-    );
+            .gap(8.0)
+            .padding(12.0)
+            .fill(c.card)
+            .border(1.0, c.border)
+            .motion(Spring::new(0.26, 0.0))
+            .transition(Transition::offset(36.0, 0.0).combined(Transition::opacity()))
+            .child(
+                row()
+                    .w_full()
+                    .gap(5.0)
+                    .center_y()
+                    .child(
+                        heading(
+                            match s.player_tab {
+                                PlayerTab::Notes => "Notes & bookmarks",
+                                PlayerTab::Resources => "Resources",
+                                PlayerTab::Info => "Video info",
+                            },
+                            14.0,
+                            c.text,
+                        )
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .wrap(),
+                    )
+                    .child(panel_icon_button(
+                        c,
+                        "drawer-tab-notes",
+                        &ICON_NOTES,
+                        "Notes",
+                        s.player_tab == PlayerTab::Notes,
+                        |s| s.player_tab = PlayerTab::Notes,
+                    ))
+                    .child(panel_icon_button(
+                        c,
+                        "drawer-tab-resources",
+                        &ICON_FILE,
+                        "Resources",
+                        s.player_tab == PlayerTab::Resources,
+                        |s| s.player_tab = PlayerTab::Resources,
+                    ))
+                    .child(panel_icon_button(
+                        c,
+                        "drawer-tab-info",
+                        &ICON_INFO,
+                        "Info",
+                        s.player_tab == PlayerTab::Info,
+                        |s| s.player_tab = PlayerTab::Info,
+                    ))
+                    .child(panel_icon_button(
+                        c,
+                        "player-drawer-close",
+                        &ICON_CLOSE,
+                        "Close panel",
+                        false,
+                        |s| s.player_drawer_open = false,
+                    )),
+            )
+            .child(
+                el().key("player-side-body")
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .child(side_body),
+            );
+        root = root.child(
+            row()
+                .key("player-drawer-layer")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .child(
+                    el().key("player-drawer-scrim")
+                        .grow(1.0)
+                        .h_full()
+                        .fill(Color::BLACK.alpha(0.32))
+                        .on_press(|s: &mut AppState| s.player_drawer_open = false),
+                )
+                .child(drawer),
+        );
+    }
 
-    row()
-        .key("player")
-        .w_full()
-        .h_full()
-        .padding(16.0)
-        .gap(10.0)
-        .child(left)
-        .child(side)
-}
-
-fn tab_button(
-    c: Colors,
-    key: &'static str,
-    label: &'static str,
-    active: bool,
-    handler: impl Fn(&mut AppState) + 'static,
-) -> El {
-    button(c, key, label, active, handler)
+    root
 }
 
 fn notes_tab(s: &AppState, c: Colors, kit: &Kit, time: f64, _playing: bool) -> El {

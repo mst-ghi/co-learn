@@ -173,9 +173,17 @@ fn headless_ui_player_notes_and_subtitles() {
     assert!(rt.find("video-surface").is_some());
     assert!(rt.find("add-note").is_some());
     assert!(rt.find("seek-back").is_some());
+    assert!(
+        rt.find("player-side").is_none(),
+        "player uses a full-screen layout without a fixed side panel"
+    );
 
     rt.update(|s, _| s.new_note());
     rt.frame(1.0 / 60.0);
+    assert!(
+        rt.find("player-side").is_some(),
+        "Add Note opens the drawer"
+    );
     assert!(
         rt.find("note-editor").is_some(),
         "note editor opens after Add Note"

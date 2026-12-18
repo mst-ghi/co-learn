@@ -1,19 +1,191 @@
-# Co Learn
+<p align="center">
+  <img src="assets/logo/colearn-logo.png" width="112" alt="Co Learn logo">
+</p>
 
-Offline desktop companion for watching video courses: automatic course-folder scanning, native
-video playback, subtitles, timestamped notes and bookmarks, per-video resources, and study
-statistics.
+<h1 align="center">Co Learn</h1>
 
-Built with Rust and [Rune](https://github.com/anomalyco/rune). See `PROJECT_SPEC.md` for the full
-specification.
+<p align="center">
+  <strong>Offline desktop companion for local video courses.</strong><br>
+  Point it at a folder. Get a course library with playback, subtitles, timestamped notes, bookmarks, resources, and study statistics — all on your computer.
+</p>
 
-## Development
+<p align="center">
+  Rust · <a href="https://github.com/anomalyco/rune">Rune</a> · SQLite · Native (no webview, no network)
+</p>
+
+---
+
+## Why Co Learn?
+
+- **Zero setup importing.** Add any course folder; direct subfolders become chapters, videos and same-name resources are discovered automatically, and an optional `course.json` adds titles, ordering, and covers.
+- **Native, fast, offline.** Built in Rust with the [Rune](https://github.com/anomalyco/rune) UI framework — no webview, no Electron, no server, no CDN. Fonts, logo, default banner, and PDFium are bundled.
+- **A player that stays out of the way.** Full-bleed video with overlay controls, auto-play/resume, focus mode, playback speed, and a slide-in drawer for notes, resources, and file info.
+- **Subtitle support that handles real files.** Automatic `.srt` / `.ass` → `.vtt` conversion in pure Rust, encoding detection with Persian/Arabic support (`windows-1256` preference), RTL-aware overlay, language-tagged tracks, and primary-track selection.
+- **Study tools that stick.** Rich timestamped notes with autosave and sanitized storage, bookmarks, per-video Markdown/TXT/PDF previews, and Markdown/JSON note export.
+- **Understanding your habits.** Daily, weekly, monthly, and yearly watch-time charts, streaks, course time, and completion progress — computed from locally recorded watch sessions.
+- **Your files stay untouched.** Course folders are read-only. Progress, notes, and settings live in a local SQLite database; subtitle conversions go to the app cache; backups use SQLite's online backup API.
+- **Made for multilingual courses.** English LTR UI with bidi-aware content, Persian/Arabic digit-aware Natural Sort, Vazirmatn typography, and RTL subtitle detection.
+
+## Quick start
+
+### Requirements
+
+- Rust **1.99.1** (edition 2024) with Cargo.
+- Linux x86_64 or Windows 10/11.
+- Linux runtime libraries: Vulkan/Mesa, `libxkbcommon`, Wayland/X11, and GStreamer 1.0 with good/bad/libav plugins. Exact package list and Windows notes are in [Getting Started](wiki/Getting-Started.md).
+- No Node.js/npm and no Rune CLI are required to build or test (the CLI is only for optional `rune check` and bundling).
+
+### Build and run
 
 ```sh
-cargo test          # core services + Rune headless tests
-cargo run           # launch the app
+cargo run                         # launch Co Learn
+cargo test                        # unit + service + PDF + headless Rune UI tests
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
 ```
 
-Fonts (Inter and Vazirmatn) are bundled under `assets/fonts/`. PDF previews use a bundled PDFium
-library under `assets/pdfium/<platform>/` (see `.github/workflows/release.yml` for the pinned
-source and checksum workflow).
+If `cargo` is not on your `PATH`:
+
+```sh
+export RUSTUP_HOME="$HOME/.rustup"
+export CARGO_HOME="$HOME/.cargo"
+export PATH="$HOME/.cargo/bin:$PATH"
+```
+
+The Rune UI framework is pinned to a specific git revision in `Cargo.toml` and `.rune-pin.json`, with `Cargo.lock` committed. CI verifies the pin with the matching Rune CLI (`rune check`).
+
+See [Getting Started](wiki/Getting-Started.md) for Linux packages, Windows PDFium setup, optional `rune check`, first launch, and data locations.
+
+### Your first course
+
+Any folder like this works without configuration:
+
+```text
+English Course/
+├── 01 - Basics/
+│   ├── 01 - Hello.mp4
+│   ├── 01 - Hello.srt
+│   └── 01 - Hello.pdf
+├── 02 - Travel/
+│   └── 01 - Airport.mp4
+└── cover.png
+```
+
+Launch the app → **Add Course** → pick the folder → review the scan preview → **Add Course**. Videos start playing when opened; progress is saved automatically.
+
+Add a `course.json` at the course root when you want explicit metadata or ordering:
+
+```json
+{
+  "version": 1,
+  "title": "English Conversation Course",
+  "description": "Optional description",
+  "cover": "cover.png",
+  "chapters": [
+    {
+      "title": "Chapter 1 - Introductions",
+      "path": "01 - Basics",
+      "order": 1,
+      "videos": [{ "title": "Hello", "file": "01 - Hello.mp4", "order": 1 }]
+    }
+  ]
+}
+```
+
+Undeclared files and folders are still discovered and appended in Natural Sort order. See [Course Datasets](wiki/Course-Datasets.md) for the full contract, cover detection, resource matching, and reconciliation rules.
+
+## Where your data lives
+
+Co Learn uses Rune app directories for app id `co-learn`:
+
+| Data | Typical Linux path | Notes |
+| --- | --- | --- |
+| Library database | `~/.local/share/co-learn/co-learn.db` | SQLite WAL, foreign keys on; exact path in Settings → Database |
+| Restore backup | `<data>/co-learn.db.bak` | Saved automatically before a restore |
+| Subtitle cache | `~/.cache/co-learn/subtitles/` | Generated VTT files keyed by path/mtime/size |
+| Logs | Rune logs directory | Local application logs |
+
+Use **Settings → Database → Backup database** for consistent backups (never raw-copy a live WAL database). Course files themselves are never modified or removed when you remove a course from the library.
+
+## Documentation wiki
+
+The full documentation lives in [`wiki/`](wiki/README.md):
+
+| Guide | What you'll find |
+| --- | --- |
+| [Wiki Home](wiki/README.md) | Documentation map, project snapshot, ground rules |
+| [Getting Started](wiki/Getting-Started.md) | Prerequisites, build/run, first course, data locations, headless snapshots |
+| [User Guide](wiki/User-Guide.md) | Library, course pages, player, subtitles, notes, bookmarks, resources, stats, settings, backup/restore, export |
+| [Course Datasets](wiki/Course-Datasets.md) | Folder layout, scan rules, Natural Sort, `course.json` schema, covers, resource matching, structure updates |
+| [Architecture](wiki/Architecture.md) | Layer map, state/action flow, Rune lifecycle, player/progress pipeline, PDF, error handling |
+| [Data and Storage](wiki/Data-and-Storage.md) | App directories, SQLite schema v1, migrations, progress/completion/session rules, stats ranges, backup/restore |
+| [Security and Privacy](wiki/Security-and-Privacy.md) | Offline guarantees, path containment, read-only scanning, sanitization, PDF limits, trust boundaries |
+| [UI and Design](wiki/UI-and-Design.md) | Visual system, screens, player overlay/drawer, modals, motion, accessibility, icons, assets, test keys |
+| [Development](wiki/Development.md) | Conventions, change recipes, debugging, headless tooling, pitfalls |
+| [Testing](wiki/Testing.md) | Test suite map, headless UI patterns, PDF test setup, adding tests, CI checks |
+| [Packaging and Release](wiki/Packaging-and-Release.md) | Release workflow matrix, PDFium staging, Rune CLI, deb/AppImage/msix/win-setup, release checklist |
+| [Agent Onboarding](wiki/Agent-Onboarding.md) | Fast context pack for coding agents; see also [`AGENTS.md`](AGENTS.md) |
+
+## Architecture at a glance
+
+```text
+main.rs        Rune entry: AppSpec, scenes, bundled fonts, app icon, 36px titlebar
+└─ app.rs      AppState, screens/modals, actions, setup/poll/on_key/close hooks
+   └─ ui.rs    Pure Rune views, widgets, colors, modals, player overlay/drawer, icons
+      └─ service.rs   Validated API boundary, transactions, backup/restore/export
+         ├─ scanner.rs     course folder scan + course.json + cover detection
+         ├─ resources.rs   resource matching, subtitle decoding/conversion, VTT parser
+         ├─ db.rs          SQLite setup + migrations + schema v1
+         ├─ security.rs    path containment, destination rules, URL/HTML safety
+         ├─ pdf.rs         PDFium discovery + bounded page rendering
+         ├─ format.rs      time/date formatting, natural sort, stats ranges
+         └─ models.rs      shared DTOs + AppError/AppResult
+```
+
+- **UI never touches files or SQLite.** Views read `AppState`; actions call `AppService`.
+- **All long-lived state is local SQLite** in WAL mode with foreign keys and ordered embedded migrations.
+- **Runtime is offline.** No HTTP client, no remote assets, no telemetry; external URLs are allowlisted to `http`/`https`/`mailto` and files open through OS handlers only on explicit user action.
+- **Course folders are read-only.** Scanner and service validate every path inside its canonical root and reject escapes/traversal.
+- **Rune is native and pinned.** `src/main.rs` uses `#![forbid(unsafe_code)]`; `Cargo.lock` and `.rune-pin.json` keep builds reproducible.
+
+## Project layout
+
+```text
+.
+├── assets/
+│   ├── banners/            # default fallback course banner (1600x600 SVG/PNG)
+│   ├── fonts/              # Inter.ttf, Vazirmatn.ttf (embedded)
+│   ├── logo/               # CoLearn logo (SVG/PNG 1024)
+│   └── pdfium/             # per-platform PDFium library + license notices
+├── src/                    # Rust application modules (see map above)
+├── tests/                  # service_tests.rs, ui_smoke.rs, pdf_tests.rs
+├── wiki/                   # onboarding and reference docs for users + agents
+├── .github/workflows/      # release CI (Linux deb/AppImage, Windows msix/win-setup)
+├── Cargo.toml / Cargo.lock
+├── .rune-pin.json
+├── AGENTS.md               # instructions for coding agents
+└── README.md               # this guide
+```
+
+Per-course cover images live inside each course folder (e.g. `cover.png` referenced by `course.json`), not in the repository. The app embeds only the app logo and generic default course banner; see [UI and Design](wiki/UI-and-Design.md#assets-and-how-to-update-them) for regeneration commands.
+
+## Development and releases
+
+- **Validation:** `cargo fmt --check` · `cargo clippy --all-targets -- -D warnings` · `cargo test` (currently 38 tests across unit, service, PDF, and 3 headless Rune UI suites).
+- **Headless UI checks:**
+
+  ```sh
+  ./target/debug/co-learn --list-scenes
+  ./target/debug/co-learn --snap /tmp/opencode/library.png --scene library --settle --size 1280x800
+  ./target/debug/co-learn --snap /tmp/opencode/player.png --scene player --at 0.5 --settle --size 1280x800
+  ```
+
+  Use a temporary `HOME`/copied data directory when experimenting with real course data.
+- **CI / packaging:** tag pushes (`v*`) and manual dispatch run formatting, clippy, tests, `rune check`, release builds, and `rune bundle` for Linux (`.deb`, `.AppImage`) and Windows (`win-setup`, `.msix`). See [Packaging and Release](wiki/Packaging-and-Release.md).
+- **Contributing and agents:** read [Development](wiki/Development.md), [Testing](wiki/Testing.md), [Agent Onboarding](wiki/Agent-Onboarding.md), and [`AGENTS.md`](AGENTS.md). Key rules: offline only, read-only course folders, no `unsafe`, validate at the service boundary, keep the Rune pin, and add tests + wiki updates for behavior changes.
+
+## License
+
+MIT © Co Learn contributors.
+
+Bundled third-party components: Inter and Vazirmatn fonts under `assets/fonts/`; PDFium binaries and notices under `assets/pdfium/` (see `assets/pdfium/licenses/`).

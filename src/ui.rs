@@ -2011,12 +2011,20 @@ fn modal_view(s: &AppState, c: Colors, dark: bool, modal: &Modal) -> El {
         }
         Modal::RemoveCourse { course_id, title } => {
             let id = *course_id;
-            let body = label_text(
-                format!(
-                    "Remove \"{title}\" from the library? Course files on disk are not touched. Progress, notes, bookmarks, and statistics for this course will be deleted."
-                ),
-                c.text,
-            );
+            let body = col()
+                .key("remove-course-body")
+                .w_full()
+                .gap(8.0)
+                .child(
+                    text(title.clone())
+                        .font(TextStyle::new(15.0, 600.0))
+                        .color(c.text)
+                        .wrap(),
+                )
+                .child(label_text(
+                    "Remove this course from the library? Course files on disk are not touched. Progress, notes, bookmarks, and statistics for this course will be deleted.",
+                    c.text,
+                ));
             sheet_with_actions(
                 c,
                 "Remove Course",
@@ -2111,7 +2119,7 @@ fn sheet_with_actions(c: Colors, title: &str, body: El, actions: El) -> El {
         .child(
             col()
                 .key("modal-body")
-                .w_full()
+                .w(600.0)
                 .max_h(380.0)
                 .scroll(ScrollSpec {
                     stick_bottom: false,

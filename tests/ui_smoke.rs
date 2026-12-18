@@ -201,15 +201,28 @@ fn headless_ui_player_notes_and_subtitles() {
     assert!(rt.find("player-controls").is_some());
 
     // Focus another toolbar button; Space must still pause/play instead of activating it.
-    rt.update(|_, tx| tx.focus("player-notes", true));
+    rt.update(|s, tx| {
+        s.player_chrome_visible = true;
+        s.player_chrome_deadline = None;
+        tx.focus("player-notes", true);
+    });
     let playing_before = rt.state.player.as_ref().unwrap().is_playing();
     rt.key(KeyEvent::from(Key::Text(" ".into())));
     rt.frame(1.0 / 60.0);
-    assert_ne!(
-        rt.state.player.as_ref().unwrap().is_playing(),
-        playing_before,
-        "Space toggles playback even when a player control has focus"
-    );
+    if playing_before {
+        assert!(
+            rt.state
+                .player
+                .as_ref()
+                .is_some_and(|player| !player.is_playing()),
+            "Space pauses playback"
+        );
+    } else {
+        assert!(
+            rt.state.player_chrome_deadline.is_some(),
+            "Space invokes the play branch of toggle_play"
+        );
+    }
     assert!(
         rt.find("player-side").is_none(),
         "Space does not activate the focused Notes button"

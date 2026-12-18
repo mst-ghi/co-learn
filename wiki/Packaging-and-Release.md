@@ -13,7 +13,7 @@ Co Learn is distributed as native desktop bundles for Linux x86_64 and Windows 1
 | `ubuntu-22.04` | `deb`, `appimage` | `dist/*.deb`, `*.AppImage`, `*.bundle.json` |
 | `windows-latest` | `win-setup`, `msix` | `*.msix`, `*.exe`, `*.bundle.json` |
 
-No RPM, MSI, or NSIS packages are produced. Windows produces an MSIX package and a self-extracting setup `.exe`; Linux produces `.deb` and `.AppImage`.
+No RPM, MSI, or NSIS packages are produced. Windows produces an MSIX package and a self-extracting setup `.exe` (with the `RNWININSTALL_V1` marker embedded via the `rune-update` `win-install` hook); Linux produces `.deb` and `.AppImage`.
 
 ### Steps (both jobs)
 
@@ -34,7 +34,7 @@ No RPM, MSI, or NSIS packages are produced. Windows produces an MSIX package and
    ```
 7. `rune check` — verifies Rune git URL/revision, patches, and Cargo.lock alignment using `.rune-pin.json` (no network needed for pins logic beyond installed CLI).
 8. `cargo build --release`.
-9. `rune bundle --format <formats> --output-dir dist`.
+9. `rune bundle --format <formats> --out-dir dist`.
 10. Upload artifacts with `actions/upload-artifact@v4` named `co-learn-${{ runner.os }}`.
 11. On tag pushes, `softprops/action-gh-release@v2` publishes the release assets and bundle receipts (`.bundle.json` SHA-256/BLAKE3 metadata).
 
@@ -61,16 +61,18 @@ To build bundles locally you need the pinned Rune CLI and platform packaging too
 
 ```sh
 cargo build --release
-rune bundle --format deb --output-dir dist
-rune bundle --format appimage --output-dir dist
+rune bundle --format deb --out-dir dist
+rune bundle --format appimage --out-dir dist
 # Windows:
-rune bundle --format msix --output-dir dist
-rune bundle --format win-setup --output-dir dist
+rune bundle --format msix --out-dir dist
+rune bundle --format win-setup --out-dir dist
 ```
 
 Notes:
 
-- `appimagetool` must be available for AppImage bundling (CI installs it via apt).
+- `appimagetool` must be available for AppImage bundling. CI downloads the official AppImage, extracts it without FUSE into `/opt/appimagetool`, and symlinks `AppRun` as `/usr/local/bin/appimagetool`.
+- Windows MSIX bundling needs `makeappx.exe` from the Windows SDK on `PATH`; CI locates it in `Windows Kits\10\bin` and exports its directory to `GITHUB_PATH`.
+- The Windows setup `.exe` self-extracts only when the launcher binary embeds the `RNWININSTALL_V1` marker. `src/main.rs` calls `rune_update::win_install::run_if_asked_with_product` at startup under `#[cfg(windows)]`, backed by the target-windows `rune-update` dependency with the `win-install` feature in `Cargo.toml`.
 - PDFium binaries must be present at the expected `assets/pdfium/<platform>/` paths before building.
 - `Cargo.lock` and the Rune pin are part of the release provenance; don't regenerate them casually.
 - `rune bundle` emits `.bundle.json` receipts (hashes/metadata) next to artifacts; CI uploads them too.

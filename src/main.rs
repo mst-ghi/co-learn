@@ -47,6 +47,18 @@ fn scene_settings(s: &mut AppState) {
 }
 
 fn main() {
+    #[cfg(windows)]
+    rune_update::win_install::run_if_asked_with_product(
+        || {
+            Some(rune_update::win_install::ProductSpec::new(
+                "Co Learn",
+                "co-learn",
+                "co-learn.exe",
+                env!("CARGO_PKG_VERSION"),
+            ))
+        },
+        || rune::dirs::AppDirs::new("co-learn").map(|d| d.data().to_path_buf()),
+    );
     let _ = rune::set_app_icon(include_bytes!("../assets/logo/colearn-logo.png"));
     let spec = AppSpec::<AppState> {
         scenes: &[

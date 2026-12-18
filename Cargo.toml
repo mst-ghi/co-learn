@@ -29,6 +29,9 @@ ammonia = "4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "thread_safe"] }
 
+[target.'cfg(windows)'.dependencies]
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "ebedb253f7053833a1dc6d0c00513977654bf944", default-features = false, features = ["win-install"] }
+
 [dev-dependencies]
 tempfile = "3"
 

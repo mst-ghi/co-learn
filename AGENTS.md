@@ -78,9 +78,9 @@ cargo run
 | `tests/service_tests.rs` | Service integration (scan/update/progress/subtitles/notes/stats/settings/backup) | Temp dirs only |
 | `tests/ui_smoke.rs` | Rune headless UI flows (library/course, player/notes/resources, PDF modal/settings/stats) | Uses stable `.key(...)` lookups |
 | `tests/pdf_tests.rs` | Minimal PDF rendered via bundled PDFium | Needs `assets/pdfium/linux-x64/libpdfium.so` or `CO_LEARN_PDFIUM_DIR` |
-| `.github/workflows/release.yml` | CI: fmt/clippy/test + `rune check` + bundles (Linux deb/AppImage, Windows win-setup/msix) | Pinned PDFium Chromium 8206; pinned Rune CLI |
+| `.github/workflows/release.yml` | CI: fmt/clippy/test + `rune check` + bundles (Linux deb/AppImage, Windows win-setup/msix) | Pinned PDFium Chromium 8206; pinned Rune CLI; `--out-dir dist`; appimagetool extracted to `/opt/appimagetool`; Windows SDK `makeappx` located on PATH |
 
-Key assets: `assets/fonts/{Inter.ttf,Vazirmatn.ttf}`, `assets/logo/colearn-logo.{svg,png}` (simple navy rounded square, open book + play cutout, 1024 RGBA), `assets/banners/course-default.{svg,png}` (1600×600 fallback), `assets/pdfium/linux-x64/` + licenses. Course-specific covers live in course folders (`cover.png` + `course.json`), not in the repo.
+Key assets: `assets/fonts/{Inter.ttf,Vazirmatn.ttf}`, `assets/logo/colearn-logo.{svg,png}` (simple navy rounded square, open book + play cutout, 1024 RGBA), `assets/banners/course-default.{svg,png}` (1600×600 fallback), `assets/pdfium/linux-x64/` + licenses. Course-specific covers live in course folders (`cover.png` + `course.json`), not in the repo. Windows builds include a target-windows `rune-update` dependency (`win-install` feature) and call `run_if_asked_with_product` early in `src/main.rs` so `win-setup` `.exe` embeds `RNWININSTALL_V1` and self-extracts; keep that hook/revision in sync when updating the Rune pin.
 
 ## 4. Non-negotiable engineering constraints
 

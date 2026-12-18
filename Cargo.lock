@@ -143,6 +143,7 @@ dependencies = [
  "pdfium-render",
  "rune",
  "rune-kit",
+ "rune-update",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1442,6 +1443,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-sha"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c00513977654bf944#ebedb253f7053833a1dc6d0c00513977654bf944"
+
+[[package]]
 name = "rune-shape"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c00513977654bf944#ebedb253f7053833a1dc6d0c00513977654bf944"
@@ -1622,6 +1628,18 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c00513977654bf944#ebedb253f7053833a1dc6d0c00513977654bf944"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "rune-update"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=ebedb253f7053833a1dc6d0c00513977654bf944#ebedb253f7053833a1dc6d0c00513977654bf944"
+dependencies = [
+ "rune-core",
+ "rune-deflate",
+ "rune-json",
+ "rune-sha",
+ "rune-win32",
 ]
 
 [[package]]

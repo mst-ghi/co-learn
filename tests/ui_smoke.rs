@@ -55,6 +55,14 @@ fn headless_ui_course_and_library_flow() {
         &root.join("Chapter 1/01 - Intro.srt"),
         b"1\n00:00:01,000 --> 00:00:03,000\nHello\n",
     );
+    touch(
+        &root.join("banner.png"),
+        include_bytes!("../assets/banners/course-default.png"),
+    );
+    touch(
+        &root.join("course.json"),
+        br#"{"version":1,"title":"Course","cover":"banner.png"}"#,
+    );
 
     let mut state = new_state(dir.path());
     state.start_add_course(root);
@@ -68,6 +76,14 @@ fn headless_ui_course_and_library_flow() {
         other => panic!("confirming scan should open the course, got {other:?}"),
     };
     assert_eq!(state.library.len(), 1);
+    assert!(
+        state.library[0].cover_available,
+        "dataset cover is detected on scan"
+    );
+    assert!(
+        state.course_banner(&state.library[0]).is_some(),
+        "course cover is loaded from the dataset"
+    );
 
     let mut rt = Runtime::new(
         state,
@@ -98,6 +114,14 @@ fn headless_ui_course_and_library_flow() {
     assert!(
         rt.find("add-course").is_some(),
         "library renders Add Course"
+    );
+    assert!(
+        rt.find("app-logo").is_some(),
+        "titlebar renders the app logo"
+    );
+    assert!(
+        rt.find(&format!("course-banner-{course_id}")).is_some(),
+        "course card renders a top banner"
     );
     assert!(
         rt.find(&format!("course-open-{course_id}")).is_some(),

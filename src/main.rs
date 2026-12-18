@@ -47,6 +47,7 @@ fn scene_settings(s: &mut AppState) {
 }
 
 fn main() {
+    let _ = rune::set_app_icon(include_bytes!("../assets/logo/colearn-logo.png"));
     let spec = AppSpec::<AppState> {
         scenes: &[
             ("library", scene_library),

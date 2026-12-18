@@ -9,7 +9,7 @@ use rune::Color;
 use rune::tok::{self, type_};
 use rune::{
     Align, Block, Cx, Direction, El, FileDialogOptions, Mark, ScrollSpec, Side, Spring, Stagger,
-    TextStyle, Transition, Tx, col, el, oklch, row, text,
+    SurfaceFit, TextStyle, Transition, Tx, col, el, oklch, row, text,
 };
 use rune_kit::{BarChart, Kit, LineChart, Markdown, TextArea, TextInput};
 use std::path::PathBuf;
@@ -315,7 +315,7 @@ fn titlebar(cx: &mut Cx<AppState>, c: Colors, s: &AppState, dark: bool) -> El {
         Screen::Stats => "Co Learn — Statistics".to_string(),
         Screen::Settings => "Co Learn — Settings".to_string(),
     };
-    row()
+    let mut bar = row()
         .key("titlebar")
         .w_full()
         .h(HEIGHT)
@@ -324,8 +324,15 @@ fn titlebar(cx: &mut Cx<AppState>, c: Colors, s: &AppState, dark: bool) -> El {
         .window_drag()
         .pl(insets.leading + 12.0)
         .pr(insets.trailing + 12.0)
-        .gap(8.0)
-        .child(text(title).font(TextStyle::new(12.5, 600.0)).color(c.text))
+        .gap(8.0);
+    if let Some(logo) = &s.logo {
+        bar = bar.child(
+            el().key("app-logo")
+                .size(19.0, 19.0)
+                .pixels_fit(logo.pixels(), SurfaceFit::Fit),
+        );
+    }
+    bar.child(text(title).font(TextStyle::new(12.5, 600.0)).color(c.text))
         .child(el().grow(1.0))
         .child(window_button(
             c,
@@ -771,64 +778,79 @@ fn library_view(s: &AppState, c: Colors, window_width: f32) -> El {
                 )
             })
             .unwrap_or_else(|| "Not started".to_string());
+        let mut card = col()
+            .key(format!("course-card-{}", id))
+            .motion(Spring::new(0.26, 0.0))
+            .transition(Transition::offset(0.0, 10.0).combined(Transition::opacity()))
+            .enter_delay(card_stagger.delay(index, s.library.len()))
+            .radius(8.0)
+            .fill(c.card)
+            .border(1.0, c.border)
+            .clip_rounded(8.0);
+        if let Some(image) = s.course_banner(course) {
+            card = card.child(
+                el().key(format!("course-banner-{}", id))
+                    .w_full()
+                    .h(136.0)
+                    .pixels_fit(image.pixels(), SurfaceFit::Fill),
+            );
+        }
         course_cards.push(
-            col()
-                .key(format!("course-card-{}", id))
-                .gap(3.0)
-                .motion(Spring::new(0.26, 0.0))
-                .transition(Transition::offset(0.0, 10.0).combined(Transition::opacity()))
-                .enter_delay(card_stagger.delay(index, s.library.len()))
-                .padding(10.0)
-                .radius(8.0)
-                .fill(c.card)
-                .border(1.0, c.border)
-                .child(
-                    row()
-                        .w_full()
-                        .gap(6.0)
-                        .center_y()
-                        .child(
-                            text(title)
-                                .font(TextStyle::new(14.5, 650.0))
-                                .color(c.text)
-                                .dir(Direction::Ltr)
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .wrap(),
-                        )
-                        .child(button(
-                            c,
-                            format!("course-open-{}", id),
-                            "Open",
-                            true,
-                            move |s| s.open_course(id),
-                        ))
-                        .child(
-                            el().key(format!("course-menu-{}", id))
-                                .role("button")
-                                .label("Course actions")
-                                .focusable(true)
-                                .px(6.0)
-                                .py(3.0)
-                                .radius(6.0)
-                                .fill(c.card)
-                                .border(1.0, c.border)
-                                .hover(c.hover)
-                                .press(c.press)
-                                .press_scale(0.95)
-                                .child(text("⋯").font(TextStyle::new(13.0, 600.0)).color(c.text))
-                                .on_press(move |s: &mut AppState| s.toggle_library_menu(id)),
-                        ),
-                )
-                .child(muted_text(meta, c.muted))
-                .child(muted_text(format!("{time_line} · {last}"), c.muted))
-                .child(
-                    row()
-                        .gap(6.0)
-                        .center_y()
-                        .child(progress_bar(c, 100.0, course.progress_pct, c.accent))
-                        .child(muted_text(format!("{}%", course.progress_pct), c.muted)),
-                ),
+            card.child(
+                col()
+                    .w_full()
+                    .padding(10.0)
+                    .gap(3.0)
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(6.0)
+                            .center_y()
+                            .child(
+                                text(title)
+                                    .font(TextStyle::new(14.5, 650.0))
+                                    .color(c.text)
+                                    .dir(Direction::Ltr)
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .wrap(),
+                            )
+                            .child(button(
+                                c,
+                                format!("course-open-{}", id),
+                                "Open",
+                                true,
+                                move |s| s.open_course(id),
+                            ))
+                            .child(
+                                el().key(format!("course-menu-{}", id))
+                                    .role("button")
+                                    .label("Course actions")
+                                    .focusable(true)
+                                    .px(6.0)
+                                    .py(3.0)
+                                    .radius(6.0)
+                                    .fill(c.card)
+                                    .border(1.0, c.border)
+                                    .hover(c.hover)
+                                    .press(c.press)
+                                    .press_scale(0.95)
+                                    .child(
+                                        text("⋯").font(TextStyle::new(13.0, 600.0)).color(c.text),
+                                    )
+                                    .on_press(move |s: &mut AppState| s.toggle_library_menu(id)),
+                            ),
+                    )
+                    .child(muted_text(meta, c.muted))
+                    .child(muted_text(format!("{time_line} · {last}"), c.muted))
+                    .child(
+                        row()
+                            .gap(6.0)
+                            .center_y()
+                            .child(progress_bar(c, 100.0, course.progress_pct, c.accent))
+                            .child(muted_text(format!("{}%", course.progress_pct), c.muted)),
+                    ),
+            ),
         );
     }
     content = content.child(responsive_grid(window_width, 360.0, 8.0, course_cards));

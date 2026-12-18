@@ -76,6 +76,15 @@ pub struct Toast {
     pub is_error: bool,
 }
 
+fn load_embedded_image(cache: &ImageCache, bytes: &[u8]) -> Option<Image> {
+    let decoded = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (width, height) = decoded.dimensions();
+    Some(cache.rgba(width, height, decoded.into_raw()))
+}
+
+const LOGO_PNG: &[u8] = include_bytes!("../assets/logo/colearn-logo.png");
+const BANNER_DEFAULT_PNG: &[u8] = include_bytes!("../assets/banners/course-default.png");
+
 pub struct AppState {
     pub service: Option<AppService>,
     pub startup_error: Option<String>,
@@ -108,6 +117,8 @@ pub struct AppState {
     pub waker: Option<Waker>,
     pub image_cache: Option<ImageCache>,
     pub covers: HashMap<i64, Image>,
+    pub logo: Option<Image>,
+    pub banner_default: Option<Image>,
 
     pub note_edit: TextEdit,
     pub note_title: TextEdit,
@@ -226,6 +237,8 @@ pub fn open_with_paths(paths: AppPaths) -> AppState {
         waker: None,
         image_cache: None,
         covers: HashMap::new(),
+        logo: None,
+        banner_default: None,
         note_edit: TextEdit::new(""),
         note_title: TextEdit::new(""),
         note_editing_id: None,
@@ -279,11 +292,16 @@ impl AppState {
         let Some(cache) = &self.image_cache else {
             return;
         };
-        let missing: Vec<i64> = self
+        let available: Vec<i64> = self
             .library
             .iter()
-            .filter(|c| c.cover_available && !self.covers.contains_key(&c.id))
+            .filter(|c| c.cover_available)
             .map(|c| c.id)
+            .collect();
+        self.covers.retain(|id, _| available.contains(id));
+        let missing: Vec<i64> = available
+            .into_iter()
+            .filter(|id| !self.covers.contains_key(id))
             .collect();
         if missing.is_empty() {
             return;
@@ -299,6 +317,10 @@ impl AppState {
         for (id, image) in loaded {
             self.covers.insert(id, image);
         }
+    }
+
+    pub fn course_banner(&self, course: &CourseSummary) -> Option<&Image> {
+        self.covers.get(&course.id).or(self.banner_default.as_ref())
     }
 
     pub fn close_menus(&mut self) {
@@ -470,6 +492,7 @@ impl AppState {
                 } else {
                     "Course added."
                 };
+                self.covers.remove(&id);
                 self.refresh_library();
                 self.navigate(Screen::Course(id));
                 self.toast_ok(message);
@@ -1275,6 +1298,15 @@ impl AppState {
 pub fn setup(s: &mut AppState, waker: Waker) {
     s.image_cache = Some(ImageCache::new(waker.clone()));
     s.waker = Some(waker);
+    let (logo, banner_default) = match &s.image_cache {
+        Some(cache) => (
+            load_embedded_image(cache, LOGO_PNG),
+            load_embedded_image(cache, BANNER_DEFAULT_PNG),
+        ),
+        None => (None, None),
+    };
+    s.logo = logo;
+    s.banner_default = banner_default;
     s.refresh_covers();
 }
 
@@ -1526,4 +1558,22 @@ pub fn poll(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
 
 pub fn current_time_now() -> String {
     now_utc()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_image_assets_decode() {
+        for (name, bytes, expected) in [
+            ("logo", LOGO_PNG, (1024, 1024)),
+            ("default banner", BANNER_DEFAULT_PNG, (1600, 600)),
+        ] {
+            let decoded = image::load_from_memory(bytes)
+                .unwrap_or_else(|e| panic!("{name} decodes: {e}"))
+                .to_rgba8();
+            assert_eq!(decoded.dimensions(), expected, "{name} size");
+        }
+    }
 }

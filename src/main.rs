@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use co_learn::app::Screen;
-use co_learn::app::{AppState, on_close, on_close_request, on_key, poll, setup};
+use co_learn::app::{AppState, on_close, on_close_request, on_key, on_key_capture, poll, setup};
 use co_learn::ui::view;
 use rune::{App, AppSpec, Titlebar};
 
@@ -80,6 +80,7 @@ fn main() {
         ..AppSpec::new("Co Learn", (1280.0, 800.0), co_learn::app::init, view)
     };
     App::new(spec)
+        .on_key_capture(on_key_capture)
         .titlebar(Titlebar::new(36.0).controls(false))
         .on_close_request(on_close_request)
         .on_close(on_close)

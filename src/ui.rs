@@ -8,8 +8,9 @@ use crate::models::*;
 use rune::Color;
 use rune::tok::{self, type_};
 use rune::{
-    Align, Block, Cx, Direction, El, FileDialogOptions, Icon, Mark, ScrollSpec, Side, Spring,
-    Stagger, SurfaceFit, TextStyle, Transition, Tx, col, el, icon, oklch, row, text,
+    Align, Block, Cx, Direction, El, FileDialogOptions, Icon, Key, KeyEvent, Mark, PointerEvent,
+    ScrollSpec, Side, Spring, Stagger, SurfaceFit, TextStyle, Transition, Tx, col, el, icon, oklch,
+    row, text,
 };
 use rune_kit::{BarChart, Kit, LineChart, Markdown, TextArea, TextInput};
 use std::path::PathBuf;
@@ -1109,7 +1110,35 @@ fn course_view(s: &AppState, c: Colors, window_width: f32) -> El {
             } else if watched {
                 c.accent
             } else {
-                c.muted.alpha(0.45)
+                c.muted.alpha(0.55)
+            };
+            let tick_bg = if completed {
+                c.success.alpha(0.18)
+            } else if watched {
+                c.accent.alpha(0.15)
+            } else {
+                c.track
+            };
+            let tick_border = if completed {
+                c.success.alpha(0.55)
+            } else if watched {
+                c.accent.alpha(0.45)
+            } else {
+                c.border
+            };
+            let tick_hover = if completed {
+                c.success.alpha(0.28)
+            } else if watched {
+                c.accent.alpha(0.25)
+            } else {
+                c.hover
+            };
+            let tick_label = if completed {
+                "Completed — click to mark as not completed"
+            } else if watched {
+                "In progress — click to mark as completed"
+            } else {
+                "Not started — click to mark as completed"
             };
             let resource_kinds = video.resource_kinds.clone();
             let mut bottom = row()
@@ -1133,12 +1162,6 @@ fn course_view(s: &AppState, c: Colors, window_width: f32) -> El {
                     ),
                 );
             }
-            bottom = bottom.child(tiny_button(
-                c,
-                format!("video-complete-{}", id),
-                if completed { "Uncomplete" } else { "Complete" },
-                move |s| s.toggle_complete(id),
-            ));
             video_cards.push(
                 col()
                     .key(format!("video-row-{}", id))
@@ -1156,25 +1179,39 @@ fn course_view(s: &AppState, c: Colors, window_width: f32) -> El {
                             .gap(6.0)
                             .center_y()
                             .child(
+                                el().key(format!("video-complete-{}", id))
+                                    .role("button")
+                                    .label(tick_label)
+                                    .help(tick_label)
+                                    .focusable(true)
+                                    .size(22.0, 22.0)
+                                    .center()
+                                    .radius(11.0)
+                                    .fill(tick_bg)
+                                    .border(1.0, tick_border)
+                                    .hover(tick_hover)
+                                    .press(c.press)
+                                    .press_scale(0.94)
+                                    .child(
+                                        icon(&ICON_CHECK_CIRCLE, 13.0)
+                                            .key(format!("video-tick-{}", id))
+                                            .color(tick_color)
+                                            .a11y_hidden(),
+                                    )
+                                    .on_press(move |s: &mut AppState| s.toggle_complete(id)),
+                            )
+                            .child(
                                 el().key(format!("video-open-{}", id))
                                     .role("button")
                                     .label(format!("Open {}", title))
                                     .focusable(true)
                                     .grow(1.0)
                                     .min_w(0.0)
-                                    .gap(6.0)
-                                    .center_y()
                                     .px(3.0)
                                     .py(2.0)
                                     .radius(4.0)
                                     .hover(c.hover)
                                     .press(c.press)
-                                    .child(
-                                        text("✓")
-                                            .key(format!("video-tick-{}", id))
-                                            .font(type_::BODY)
-                                            .color(tick_color),
-                                    )
                                     .child(
                                         text(title)
                                             .font(TextStyle::new(12.5, 500.0))
@@ -1797,9 +1834,9 @@ fn player_view(s: &AppState, c: Colors, dark: bool, window_width: f32) -> El {
                         "player-complete",
                         &ICON_CHECK_CIRCLE,
                         if completed {
-                            "Completed"
+                            "Completed — click to mark as not completed"
                         } else {
-                            "Mark completed"
+                            "Mark as completed"
                         },
                         completed,
                         false,
@@ -1949,26 +1986,41 @@ fn player_view(s: &AppState, c: Colors, dark: bool, window_width: f32) -> El {
                     )),
             );
 
-        let mut bottom_section = col().w_full().gap(10.0).items_center();
-        if let Some(sub) = subtitle {
-            bottom_section = bottom_section.child(sub);
-        }
-        bottom_section = bottom_section.child(controls_bar);
+        let show_chrome = s.player_chrome_visible || !playing || s.player_drawer_open;
+        if show_chrome {
+            let mut bottom_section = col().w_full().gap(10.0).items_center();
+            if let Some(sub) = subtitle {
+                bottom_section = bottom_section.child(sub);
+            }
+            bottom_section = bottom_section.child(controls_bar);
 
-        let mut overlay = col()
-            .key("player-overlay")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .justify_between()
-            .px(14.0)
-            .py(12.0)
-            .child(top_bar);
-        if let Some(card) = up_next_card(s, c, window_width) {
-            overlay = overlay.child(row().w_full().justify_end().child(card));
+            let mut overlay = col()
+                .key("player-overlay")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .justify_between()
+                .px(14.0)
+                .py(12.0)
+                .child(top_bar);
+            if let Some(card) = up_next_card(s, c, window_width) {
+                overlay = overlay.child(row().w_full().justify_end().child(card));
+            }
+            overlay = overlay.child(bottom_section);
+            root = root.child(overlay);
+        } else if let Some(sub) = subtitle {
+            root = root.child(
+                col()
+                    .key("player-idle-subtitles")
+                    .absolute(0.0, 0.0)
+                    .w_full()
+                    .h_full()
+                    .justify_end()
+                    .items_center()
+                    .padding(24.0)
+                    .child(sub),
+            );
         }
-        overlay = overlay.child(bottom_section);
-        root = root.child(overlay);
     }
 
     if s.player_drawer_open && !s.focus_mode {
@@ -2065,6 +2117,25 @@ fn player_view(s: &AppState, c: Colors, dark: bool, window_width: f32) -> El {
         );
     }
 
+    root = root
+        .on_pointer_move_local(|s: &mut AppState, _p: PointerEvent, _tx: &mut Tx| {
+            s.player_pointer_activity();
+        })
+        .on_hover_change(|s: &mut AppState, inside, _tx: &mut Tx| {
+            s.player_hover_changed(inside);
+        })
+        .on_key_preview(|s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx| {
+            if s.note_edit.focused || s.note_title.focused {
+                return false;
+            }
+            match &ev.key {
+                Key::Text(t) if t.as_str() == " " => {
+                    s.toggle_play();
+                    true
+                }
+                _ => false,
+            }
+        });
     root
 }
 

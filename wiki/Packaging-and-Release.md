@@ -75,6 +75,7 @@ Notes:
 - The Windows setup `.exe` self-extracts only when the launcher binary embeds the `RNWININSTALL_V1` marker. `src/main.rs` calls `rune_update::win_install::run_if_asked_with_product` at startup under `#[cfg(windows)]`, backed by the target-windows `rune-update` dependency with the `win-install` feature in `Cargo.toml`.
 - PDFium binaries must be present at the expected `assets/pdfium/<platform>/` paths before building.
 - `Cargo.lock` and the Rune pin are part of the release provenance; don't regenerate them casually.
+- `[package.metadata.rune.bundle]` sets the packaged app name (`Co Learn`), category, and `icon = "assets/logo/colearn-logo.png"`; without `icon`, Rune falls back to a transparent placeholder for AppImage/MSIX and omits the icon from `.deb` desktop entries.
 - `rune bundle` emits `.bundle.json` receipts (hashes/metadata) next to artifacts; CI uploads them too.
 
 ## Versioning and tagging

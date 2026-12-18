@@ -1,6 +1,6 @@
 [package]
 name = "co-learn"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 description = "Offline desktop video course companion"
@@ -28,6 +28,11 @@ sha2 = "0.10"
 ammonia = "4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "thread_safe"] }
+
+[package.metadata.rune.bundle]
+name = "Co Learn"
+category = "AudioVideo;Education;"
+icon = "assets/logo/colearn-logo.png"
 
 [target.'cfg(windows)'.dependencies]
 rune-update = { git = "https://github.com/anomalyco/rune", rev = "ebedb253f7053833a1dc6d0c00513977654bf944", default-features = false, features = ["win-install"] }

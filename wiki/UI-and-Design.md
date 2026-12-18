@@ -44,9 +44,8 @@ Co Learn uses a compact, editorial desktop layout built entirely with Rune view 
   - leading number badge parsed from chapter label (`chapter_label_parts`), clean title (badge prefix removed if redundant), progress bar/percentage, completed/total and duration.
   - Selected season shows accent border; clicking selects it and displays its videos below.
 - **Selected season panel** (`selected-season`): responsive video card grid (min 290 px):
-  - card `video-row-{id}`, open button `video-open-{id}`, tick mark `video-tick-{id}` (green completed, accent watched, muted unwatched), duration, progress bar/percent;
-  - resource kind badges (`SUB`, `PDF`, `MD`, `TXT`, `PPT`, `FILE`);
-  - complete toggle `video-complete-{id}`.
+  - card `video-row-{id}`: icon-only circular check-circle completion toggle `video-complete-{id}` (icon key `video-tick-{id}`; green check = completed, blue/accent = in progress, muted = not started; state-specific `.label`/`.help` tooltip text), open button `video-open-{id}`, duration;
+  - bottom row: progress bar/percent and resource kind badges (`SUB`, `PDF`, `MD`, `TXT`, `PPT`, `FILE`) — no "Complete/Uncomplete" text button.
 
 ### Player (`player`)
 
@@ -58,6 +57,8 @@ Full-bleed layout:
   - **Up next** card `up-next-card` (only after the video ends when a next video exists in the same season): next title, countdown text, progress bar, and **Play now** (`up-next-play`) which skips the 10-second timer.
   - **Subtitle overlay** `subtitle-overlay`: centered text, max width 72% of player width, 19 px, dark translucent background, RTL-aware alignment.
   - **Controls** `player-controls`: current time, seek slider (`seek`), duration; row with play/pause (`play-pause`), seek back (`seek-back`), seek forward (`seek-forward`), mute (`mute`), volume slider (`volume-slider`), speed pill (`speed`), fullscreen (`fullscreen`).
+- **Toolbar auto-hide:** while playing, top and bottom controls hide after 3 seconds without pointer activity; `player-idle-subtitles` keeps subtitles at the bottom with chrome hidden. Pointer movement or hover calls `player_pointer_activity` / `player_hover_changed` and restores the chrome; pausing keeps controls visible.
+- **Space key:** `App::on_key_capture` (`app::on_key_capture`) handles Space in the player before focused controls consume it, toggling playback unless a modal, shortcut capture, or note text field is active; the player root also has an `on_key_preview` fallback.
 - **Focus mode:** hides overlay chrome and drawer; shows only subtitles near the bottom (`player-focus-subtitles`), plus the Up next card when the countdown is active.
 - **Drawer:** right-side slide-in panel (`player-drawer-layer`, scrim `player-drawer-scrim`, panel `player-side`, scroll body `player-side-body`, width 380 px capped to available space), created when a tab is opened:
   - header tabs `drawer-tab-notes`, `drawer-tab-resources`, `drawer-tab-info` and close `player-drawer-close`;
@@ -127,6 +128,7 @@ Player drawer width is capped to a fraction of window width, and modal bodies sc
 - Source: `assets/logo/colearn-logo.svg` (1024×1024 viewBox).
 - Rendered: `assets/logo/colearn-logo.png` (1024×1024 RGBA, transparent outside rounded square).
 - Used in `main.rs` via `rune::set_app_icon(include_bytes!(...))` and in `app.rs` (`LOGO_PNG`) for the titlebar (`app-logo`).
+- Packaged installers read the same PNG through `[package.metadata.rune.bundle]` (`name = "Co Learn"`, `icon = "assets/logo/colearn-logo.png"`, `category = "AudioVideo;Education;"`), so `.deb`/AppImage desktop entries, MSIX assets, and Windows bundle metadata all use the Co Learn logo instead of Rune's fallback transparent icon.
 - Design: simple navy rounded square with a two-tone open book and a play-triangle cutout — intentionally minimal, no gradients/glow ornaments.
 
 Render the PNG from SVG with Chrome headless (transparent background):
@@ -158,7 +160,7 @@ Key elements use descriptive `.key("...")` values referenced by `tests/ui_smoke.
 
 - Shell: `titlebar`, `app-logo`, `nav-library`, `nav-stats`, `nav-settings`, `toast`, `modal-scrim`, `modal-sheet`.
 - Library/course: `library`, `add-course`, `continue-{id}`, `continue-open-{id}`, `continue-tick-{id}`, `course-card-{id}`, `course-banner-{id}`, `course-open-{id}`, `course-menu-{id}`, `course-actions`, `selected-season`, `chapter-toggle-{id}`, `video-row-{id}`, `video-open-{id}`, `video-tick-{id}`, `video-complete-{id}`.
-- Player/drawer: `player`, `player-top`, `player-controls`, `player-complete`, `play-pause`, `seek`, `seek-back`, `seek-forward`, `mute`, `volume-slider`, `speed`, `fullscreen`, `focus-mode`, `subtitle-overlay`, `up-next-card`, `up-next-play`, `player-side`, `drawer-tab-*`, `note-editor`, `save-note`.
+- Player/drawer: `player`, `player-top`, `player-controls`, `player-complete`, `play-pause`, `seek`, `seek-back`, `seek-forward`, `mute`, `volume-slider`, `speed`, `fullscreen`, `focus-mode`, `subtitle-overlay`, `player-idle-subtitles`, `up-next-card`, `up-next-play`, `player-side`, `drawer-tab-*`, `note-editor`, `save-note`.
 - Modals: `scan-cancel`, `scan-confirm`, `remove-confirm`, `close-confirm`, `restart-now`, `pdf-prev`, `pdf-next`.
 
 Generate screenshots locally with Rune’s headless CLI flags:

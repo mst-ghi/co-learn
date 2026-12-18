@@ -149,6 +149,8 @@ pub struct AppState {
     pub player_tab: PlayerTab,
     pub player_drawer_open: bool,
     pub focus_mode: bool,
+    pub player_chrome_visible: bool,
+    pub player_chrome_deadline: Option<Instant>,
     pub display_time: f64,
     pub waker: Option<Waker>,
     pub image_cache: Option<ImageCache>,
@@ -273,6 +275,8 @@ pub fn open_with_paths(paths: AppPaths) -> AppState {
         player_tab: PlayerTab::Notes,
         player_drawer_open: false,
         focus_mode: false,
+        player_chrome_visible: true,
+        player_chrome_deadline: None,
         display_time: 0.0,
         waker: None,
         image_cache: None,
@@ -441,6 +445,8 @@ impl AppState {
         self.subtitle_text.clear();
         self.player_drawer_open = false;
         self.focus_mode = false;
+        self.player_chrome_visible = true;
+        self.player_chrome_deadline = None;
         let course_id = self.course.as_ref().map(|c| c.id);
         if let Some(id) = course_id {
             self.navigate(Screen::Course(id));
@@ -614,6 +620,8 @@ impl AppState {
             .ok()
             .and_then(|course| next_video_in_season(&course, &detail));
         let player = Player::file(detail.file_path.clone());
+        // Rune video players start muted; playback should begin with sound.
+        player.set_muted(false);
         if let Some(waker) = self.waker.clone() {
             player.set_waker(waker);
         }
@@ -641,6 +649,8 @@ impl AppState {
         self.player_tab = PlayerTab::Notes;
         self.player_drawer_open = false;
         self.focus_mode = false;
+        self.player_chrome_visible = true;
+        self.player_chrome_deadline = Some(Instant::now() + std::time::Duration::from_secs(3));
         self.display_time = start_at;
         self.last_time = start_at;
         self.last_tick = Some(Instant::now());
@@ -677,14 +687,44 @@ impl AppState {
         };
         if player.is_playing() {
             player.pause();
+            self.player_chrome_visible = true;
+            self.player_chrome_deadline = None;
             self.save_progress_now();
         } else {
             self.up_next = None;
             self.ended_for_video = None;
+            self.player_chrome_visible = true;
+            self.player_chrome_deadline = Some(Instant::now() + std::time::Duration::from_secs(3));
             player.play();
             self.last_tick = Some(Instant::now());
             self.last_playing = false;
         }
+    }
+
+    pub fn player_pointer_activity(&mut self) {
+        self.player_chrome_visible = true;
+        let playing = self
+            .player
+            .as_ref()
+            .is_some_and(|player| player.is_playing());
+        self.player_chrome_deadline = if playing && !self.player_drawer_open && !self.focus_mode {
+            Some(Instant::now() + std::time::Duration::from_secs(3))
+        } else {
+            None
+        };
+    }
+
+    pub fn player_hover_changed(&mut self, inside: bool) {
+        if inside {
+            self.player_pointer_activity();
+            return;
+        }
+        self.player_chrome_deadline = None;
+        let playing = self
+            .player
+            .as_ref()
+            .is_some_and(|player| player.is_playing());
+        self.player_chrome_visible = !(playing && !self.player_drawer_open && !self.focus_mode);
     }
 
     pub fn play_next_video_now(&mut self) {
@@ -764,6 +804,7 @@ impl AppState {
         self.pending_delta = 0.0;
         self.up_next = None;
         self.ended_for_video = None;
+        self.player_pointer_activity();
         self.save_progress_now();
     }
 
@@ -835,11 +876,24 @@ impl AppState {
             self.player_tab = tab;
             self.player_drawer_open = true;
         }
+        self.player_chrome_visible = true;
+        self.player_chrome_deadline = if !self.player_drawer_open
+            && self
+                .player
+                .as_ref()
+                .is_some_and(|player| player.is_playing())
+        {
+            Some(Instant::now() + std::time::Duration::from_secs(3))
+        } else {
+            None
+        };
     }
 
     pub fn open_new_note_drawer(&mut self) {
         self.player_drawer_open = true;
         self.new_note();
+        self.player_chrome_visible = true;
+        self.player_chrome_deadline = None;
     }
 
     pub fn toggle_complete(&mut self, video_id: i64) {
@@ -1483,6 +1537,24 @@ fn key_name(key: &Key) -> Option<String> {
     })
 }
 
+pub fn on_key_capture(s: &mut AppState, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.shortcut_capture.is_some()
+        || s.modal.is_some()
+        || !matches!(s.screen, Screen::Player(_))
+        || tx.text_focused()
+    {
+        return false;
+    }
+    if matches!(&event.key, Key::Text(t) if t.as_str() == " ")
+        && !s.note_edit.focused
+        && !s.note_title.focused
+    {
+        s.toggle_play();
+        return true;
+    }
+    false
+}
+
 pub fn on_key(s: &mut AppState, event: &KeyEvent, tx: &mut Tx) -> bool {
     if s.shortcut_capture.is_some() {
         return s.apply_shortcut_capture(event);
@@ -1603,6 +1675,17 @@ pub fn poll(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
         return changed;
     };
     let now = Instant::now();
+    if let Some(deadline) = s.player_chrome_deadline {
+        if now >= deadline {
+            s.player_chrome_deadline = None;
+            if playing && s.player_chrome_visible && !s.player_drawer_open && !s.focus_mode {
+                s.player_chrome_visible = false;
+                changed = true;
+            }
+        } else {
+            tx.wake_after_key(WakeKey::new(3), deadline.saturating_duration_since(now));
+        }
+    }
     if let Some(prev) = s.last_tick {
         let dt = now.duration_since(prev).as_secs_f64().clamp(0.0, 2.0);
         if playing && s.last_playing {

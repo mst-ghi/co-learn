@@ -69,7 +69,13 @@ Below the header, the course is shown as a **seasons grid**:
 
 ### Video cards
 
-Each video card displays a tick mark, the title, duration, watch progress, resource type badges (`SUB`, `PDF`, `MD`, `TXT`, `PPT`, `FILE`), and a **Complete/Uncomplete** toggle. The tick is green when completed, accent-colored for watched/in-progress videos, and muted for unwatched videos. Clicking the card opens the player and starts playback automatically (resuming at the saved position when one exists).
+Each video card displays an icon-only check-circle completion toggle, the title, duration, watch progress, and resource type badges (`SUB`, `PDF`, `MD`, `TXT`, `PPT`, `FILE`). There is no "Complete/Uncomplete" text button; the check-circle color and tooltip show the state:
+
+- **Green check** — completed; click to mark the video as not completed.
+- **Blue check** — in progress (watched but not completed); click to mark it completed.
+- **Muted check** — not started; click to mark it completed.
+
+Clicking the title opens the player and starts playback automatically (resuming at the saved position when one exists).
 
 Completed state rules:
 
@@ -86,8 +92,10 @@ The player is a full-bleed video surface with overlay controls that stay out of 
 
 - **Top bar:** back to course, title chip, Complete toggle, Notes, Add Note (captures the current timestamp and opens the Notes drawer), Resources, Info, Focus Mode.
 - **Bottom controls:** seek slider with current time and duration, play/pause, seek back/forward, mute, volume slider, playback speed cycle button, fullscreen.
+- **Auto-hide toolbar:** while a video is playing, the top and bottom controls fade/hide after 3 seconds without mouse activity; moving the mouse over the player or hovering reveals them again. Pausing keeps the controls visible. Subtitles remain visible when the toolbar hides.
 - The subtitle overlay sits near the bottom above the controls. When Focus Mode is on, all chrome and the drawer hide and only the subtitles (and any Up next card) remain.
-- Playback starts automatically when a video opens.
+- **Space always pauses/plays** while in the player, even when a toolbar button has focus. Space is ignored only while typing in a note field (or while a modal/shortcut capture is open).
+- Playback starts automatically when a video opens with sound unmuted (the mute button still toggles audio; a new video starts audible).
 - **End of video / Up next:** when a video finishes and there is another video in the same season, playback marks the finished video completed and shows an **Up next** card with a 10-second countdown. **Play now** skips the timer and opens the next video immediately; otherwise it advances automatically when the countdown reaches zero. The last video in a season has no countdown.
 - Pressing **Esc** closes the drawer first, then exits Focus Mode, then leaves the player.
 

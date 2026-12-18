@@ -1,6 +1,6 @@
 use co_learn::app::{AppState, Modal, PlayerTab, PreviewKind, Screen, open_with_paths, setup};
 use co_learn::service::AppPaths;
-use rune::{Env, Runtime, TextEdit};
+use rune::{Env, Key, KeyEvent, Runtime, TextEdit};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -84,6 +84,7 @@ fn headless_ui_course_and_library_flow() {
         state.course_banner(&state.library[0]).is_some(),
         "course cover is loaded from the dataset"
     );
+    let video_id = state.course.as_ref().unwrap().chapters[0].videos[0].id;
 
     let mut rt = Runtime::new(
         state,
@@ -96,6 +97,14 @@ fn headless_ui_course_and_library_flow() {
     );
     rt.frame(0.0);
     assert!(rt.find("course-actions").is_some(), "course header renders");
+    assert!(
+        rt.find(&format!("video-complete-{video_id}")).is_some(),
+        "video row renders the icon-only completion toggle"
+    );
+    assert!(
+        rt.find(&format!("video-tick-{video_id}")).is_some(),
+        "video row renders its check-circle state icon"
+    );
     let (ax, ay) = rt.find("course-actions").unwrap();
     rt.pointer_down(ax, ay);
     rt.pointer_up(ax, ay);
@@ -137,12 +146,12 @@ fn headless_ui_course_and_library_flow() {
 fn headless_ui_player_notes_and_subtitles() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("Course");
-    touch(&root.join("Ch/01.mp4"), b"not a real video");
+    touch(&root.join("Ch/01.mp4"), include_bytes!("fixtures/rgbw.mp4"));
     touch(
         &root.join("Ch/01.srt"),
         b"1\n00:00:01,000 --> 00:00:05,000\nHello\n",
     );
-    touch(&root.join("Ch/02.mp4"), b"not a real video");
+    touch(&root.join("Ch/02.mp4"), include_bytes!("fixtures/rgbw.mp4"));
 
     let mut state = new_state(dir.path());
     state.start_add_course(root);
@@ -158,6 +167,10 @@ fn headless_ui_player_notes_and_subtitles() {
         "next video in the same season is detected"
     );
     assert!(state.player.is_some());
+    assert!(
+        !state.player.as_ref().unwrap().muted(),
+        "video starts with sound unmuted"
+    );
     assert_eq!(state.player_tab, PlayerTab::Notes);
     let track = state
         .subtitle_track
@@ -183,6 +196,45 @@ fn headless_ui_player_notes_and_subtitles() {
     assert!(
         rt.find("player-side").is_none(),
         "player uses a full-screen layout without a fixed side panel"
+    );
+    assert!(rt.find("player-top").is_some());
+    assert!(rt.find("player-controls").is_some());
+
+    // Focus another toolbar button; Space must still pause/play instead of activating it.
+    rt.update(|_, tx| tx.focus("player-notes", true));
+    let playing_before = rt.state.player.as_ref().unwrap().is_playing();
+    rt.key(KeyEvent::from(Key::Text(" ".into())));
+    rt.frame(1.0 / 60.0);
+    assert_ne!(
+        rt.state.player.as_ref().unwrap().is_playing(),
+        playing_before,
+        "Space toggles playback even when a player control has focus"
+    );
+    assert!(
+        rt.find("player-side").is_none(),
+        "Space does not activate the focused Notes button"
+    );
+
+    // Chrome auto-hides while playing, and mouse movement reveals it again.
+    rt.update(|s, _| {
+        if let Some(player) = s.player.as_ref()
+            && !player.is_playing()
+        {
+            player.play();
+        }
+        s.player_chrome_visible = false;
+        s.player_chrome_deadline = None;
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(
+        rt.find("player-top").is_none() && rt.find("player-controls").is_none(),
+        "toolbar hides while playing when pointer is idle"
+    );
+    rt.pointer_move(640.0, 400.0);
+    rt.frame(1.0 / 60.0);
+    assert!(
+        rt.find("player-top").is_some() && rt.find("player-controls").is_some(),
+        "mouse movement reveals the hidden toolbar"
     );
 
     rt.update(|s, _| s.new_note());

@@ -61,7 +61,7 @@ fn main() {
         ..AppSpec::new("Co Learn", (1280.0, 800.0), co_learn::app::init, view)
     };
     App::new(spec)
-        .titlebar(Titlebar::new(44.0))
+        .titlebar(Titlebar::new(44.0).controls(false))
         .on_close_request(on_close_request)
         .on_close(on_close)
         .run();

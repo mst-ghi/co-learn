@@ -67,7 +67,7 @@ service.rs  (AppService: validation, transactions, orchestration)
   - color tokens for dark/light themes (`Colors`);
   - reusable widgets (`button`, `tiny_button`, `progress_bar`, `responsive_grid`, menus, sliders, icon buttons);
   - screens: `library_view`, `course_view`, `player_view`, `stats_view`, `settings_view`;
-  - `titlebar`, `top_nav`, `toast_bar`, `modal_view`, resource preview/PDF modal;
+  - `titlebar`, left `sidebar` (navigation, Add Course, theme, minimize toggle), `toast_bar`, `modal_view`, resource preview/PDF modal;
   - custom SVG `rune::Icon` definitions for player/action icons.
 - **`service.rs`**:
   - single public API boundary calling `scanner`, `db`, `resources`, `security`, `pdf`;

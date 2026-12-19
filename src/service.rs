@@ -1443,6 +1443,7 @@ impl AppService {
                     x: state.x.filter(|v| v.is_finite()),
                     y: state.y.filter(|v| v.is_finite()),
                     maximized: state.maximized,
+                    sidebar_minimized: state.sidebar_minimized,
                 })
                 .map_err(format_json_error)?
             }

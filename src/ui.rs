@@ -510,9 +510,16 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let dark = resolve_dark(s, cx);
     let c = colors(dark);
     let window_width = cx.window_size().0;
+    let sidebar_visible = !matches!(s.screen, Screen::Player(_));
+    let content_width = window_width
+        - if sidebar_visible {
+            sidebar_width(s)
+        } else {
+            0.0
+        };
     let screen = match &s.screen {
-        Screen::Library => library_view(s, c, window_width),
-        Screen::Course(_) => course_view(s, c, window_width),
+        Screen::Library => library_view(s, c, content_width),
+        Screen::Course(_) => course_view(s, c, content_width),
         Screen::Player(_) => player_view(s, c, dark, window_width),
         Screen::Stats => stats_view(s, c, dark),
         Screen::Settings => settings_view(s, c),
@@ -537,13 +544,18 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     if let Some(toast) = &s.toast {
         root = root.child(toast_bar(c, toast));
     }
-    root = root.child(
+    let mut body = row().key("app-body").w_full().grow(1.0).min_h(0.0);
+    if sidebar_visible {
+        body = body.child(sidebar(c, s));
+    }
+    body = body.child(
         el().key("content")
-            .w_full()
             .grow(1.0)
+            .min_w(0.0)
             .min_h(0.0)
             .child(screen),
     );
+    root = root.child(body);
     if s.course_menu_open && matches!(s.screen, Screen::Course(_)) {
         root = root.child(course_actions_menu(s, c));
     }
@@ -587,49 +599,270 @@ fn toast_bar(c: Colors, toast: &Toast) -> El {
 }
 
 // --------------------------------------------------------------------------
-// Library
+// Sidebar
 // --------------------------------------------------------------------------
 
-fn top_nav(c: Colors, s: &AppState) -> El {
-    row()
-        .key("top-nav")
-        .gap(4.0)
-        .center_y()
-        .child(button(
+fn sidebar_width(s: &AppState) -> f32 {
+    if s.settings.window_state.sidebar_minimized {
+        64.0
+    } else {
+        208.0
+    }
+}
+
+fn sidebar_item(
+    c: Colors,
+    key: impl Into<String>,
+    glyph: &'static Icon,
+    label: impl Into<String>,
+    active: bool,
+    minimized: bool,
+    handler: impl Fn(&mut AppState) + 'static,
+) -> El {
+    let key = key.into();
+    let label = label.into();
+    let fg = if active { c.accent_text } else { c.text };
+    let mut item = el()
+        .key(key)
+        .role("button")
+        .label(label.clone())
+        .help(label.clone())
+        .focusable(true)
+        .w_full()
+        .gap(if minimized { 0.0 } else { 10.0 })
+        .px(10.0)
+        .py(9.0)
+        .radius(8.0)
+        .fill(if active { c.accent } else { c.card })
+        .border(1.0, if active { c.accent } else { c.border })
+        .hover(if active {
+            c.accent.alpha(0.88)
+        } else {
+            c.hover
+        })
+        .press(if active {
+            c.accent.alpha(0.78)
+        } else {
+            c.press
+        })
+        .press_scale(0.98)
+        .center_y();
+    if minimized {
+        item = item.center();
+    }
+    item.child(icon(glyph, 16.0).color(fg).a11y_hidden())
+        .child(if minimized {
+            el()
+        } else {
+            text(label)
+                .font(TextStyle::new(12.5, 500.0))
+                .color(fg)
+                .grow(1.0)
+                .min_w(0.0)
+        })
+        .on_press(move |s: &mut AppState| handler(s))
+}
+
+fn sidebar_item_tx(
+    c: Colors,
+    key: impl Into<String>,
+    glyph: &'static Icon,
+    label: impl Into<String>,
+    minimized: bool,
+    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
+) -> El {
+    let key = key.into();
+    let label = label.into();
+    let mut item = el()
+        .key(key)
+        .role("button")
+        .label(label.clone())
+        .help(label.clone())
+        .focusable(true)
+        .w_full()
+        .gap(if minimized { 0.0 } else { 10.0 })
+        .px(10.0)
+        .py(9.0)
+        .radius(8.0)
+        .fill(c.card)
+        .border(1.0, c.border)
+        .hover(c.hover)
+        .press(c.press)
+        .press_scale(0.98)
+        .center_y();
+    if minimized {
+        item = item.center();
+    }
+    item.child(icon(glyph, 16.0).color(c.text).a11y_hidden())
+        .child(if minimized {
+            el()
+        } else {
+            text(label)
+                .font(TextStyle::new(12.5, 500.0))
+                .color(c.text)
+                .grow(1.0)
+                .min_w(0.0)
+        })
+        .on_press(move |s: &mut AppState, tx: &mut Tx| handler(s, tx))
+}
+
+fn sidebar_section(c: Colors, label: &str, minimized: bool) -> El {
+    if minimized {
+        el().w_full().h(1.0).fill(c.border)
+    } else {
+        text(label).font(type_::LABEL).color(c.muted).px(10.0)
+    }
+}
+
+fn sidebar(c: Colors, s: &AppState) -> El {
+    let minimized = s.settings.window_state.sidebar_minimized;
+    let width = sidebar_width(s);
+    col()
+        .key("sidebar")
+        .w(width)
+        .min_w(width)
+        .h_full()
+        .padding(8.0)
+        .gap(14.0)
+        .fill(c.card)
+        .border(1.0, c.border)
+        .child(
+            row()
+                .w_full()
+                .h(30.0)
+                .gap(8.0)
+                .center_y()
+                .child(
+                    el().w(24.0)
+                        .h(24.0)
+                        .radius(6.0)
+                        .fill(c.accent)
+                        .center()
+                        .child(
+                            text("C")
+                                .font(TextStyle::new(13.0, 700.0))
+                                .color(c.accent_text),
+                        ),
+                )
+                .child(if minimized {
+                    el()
+                } else {
+                    heading("Co Learn", 14.0, c.text)
+                }),
+        )
+        .child(sidebar_section(c, "MENU", minimized))
+        .child(
+            col()
+                .gap(4.0)
+                .child(sidebar_item(
+                    c,
+                    "nav-library",
+                    &ICON_LIBRARY,
+                    "Library",
+                    matches!(s.screen, Screen::Library),
+                    minimized,
+                    |s| s.navigate(Screen::Library),
+                ))
+                .child(sidebar_item(
+                    c,
+                    "nav-stats",
+                    &ICON_STATS,
+                    "Statistics",
+                    matches!(s.screen, Screen::Stats),
+                    minimized,
+                    |s| s.navigate(Screen::Stats),
+                ))
+                .child(sidebar_item(
+                    c,
+                    "nav-settings",
+                    &ICON_SETTINGS,
+                    "Settings",
+                    matches!(s.screen, Screen::Settings),
+                    minimized,
+                    |s| s.navigate(Screen::Settings),
+                )),
+        )
+        .child(sidebar_section(c, "ACTIONS", minimized))
+        .child(
+            col()
+                .gap(4.0)
+                .child(sidebar_item_tx(
+                    c,
+                    "add-course",
+                    &ICON_ADD,
+                    "Add Course",
+                    minimized,
+                    |_, tx| {
+                        let options = FileDialogOptions {
+                            title: "Choose a course folder".to_string(),
+                            ..Default::default()
+                        };
+                        tx.open_folder(options, |s: &mut AppState, result, _| match result {
+                            Ok(Some(path)) => s.start_add_course(path),
+                            Ok(None) => {}
+                            Err(e) => s.toast_error(e.to_string()),
+                        });
+                    },
+                ))
+                .child(sidebar_item(
+                    c,
+                    "theme-cycle",
+                    &ICON_THEME,
+                    theme_label(s),
+                    false,
+                    minimized,
+                    |s| {
+                        let next = match s.settings.theme.as_str() {
+                            "system" => "dark",
+                            "dark" => "light",
+                            _ => "system",
+                        };
+                        s.set_theme(next);
+                    },
+                )),
+        )
+        .child(el().grow(1.0))
+        .child(sidebar_item(
             c,
-            "nav-library",
-            "Library",
-            matches!(s.screen, Screen::Library),
-            |s| s.navigate(Screen::Library),
-        ))
-        .child(button(
-            c,
-            "nav-stats",
-            "Statistics",
-            matches!(s.screen, Screen::Stats),
-            |s| s.navigate(Screen::Stats),
-        ))
-        .child(button(
-            c,
-            "nav-settings",
-            "Settings",
-            matches!(s.screen, Screen::Settings),
-            |s| s.navigate(Screen::Settings),
+            "sidebar-toggle",
+            if minimized {
+                &ICON_CHEVRON_RIGHT
+            } else {
+                &ICON_CHEVRON_LEFT
+            },
+            if minimized {
+                "Expand sidebar"
+            } else {
+                "Minimize sidebar"
+            },
+            false,
+            minimized,
+            |s| s.toggle_sidebar(),
         ))
 }
 
-fn add_course_button(c: Colors) -> El {
-    button_tx(c, "add-course", "Add Course", true, |_, tx| {
-        let options = FileDialogOptions {
-            title: "Choose a course folder".to_string(),
-            ..Default::default()
-        };
-        tx.open_folder(options, |s: &mut AppState, result, _| match result {
-            Ok(Some(path)) => s.start_add_course(path),
-            Ok(None) => {}
-            Err(e) => s.toast_error(e.to_string()),
-        });
-    })
+// --------------------------------------------------------------------------
+// Library
+// --------------------------------------------------------------------------
+
+fn dashboard_metric(c: Colors, key: &str, label: &str, value: String, accent: Color) -> El {
+    col()
+        .key(key)
+        .gap(4.0)
+        .padding(12.0)
+        .radius(10.0)
+        .fill(c.card)
+        .border(1.0, c.border)
+        .motion(Spring::new(0.24, 0.0))
+        .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
+        .child(el().w(24.0).h(3.0).radius(2.0).fill(accent))
+        .child(
+            text(value)
+                .font(TextStyle::new(21.0, 700.0))
+                .color(c.text)
+                .wrap(),
+        )
+        .child(muted_text(label, c.muted))
 }
 
 fn library_view(s: &AppState, c: Colors, window_width: f32) -> El {
@@ -640,91 +873,114 @@ fn library_view(s: &AppState, c: Colors, window_width: f32) -> El {
         .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
         .grow(1.0)
         .min_h(0.0)
-        .padding(14.0)
-        .gap(10.0)
+        .padding(16.0)
+        .gap(14.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
-    content = content.child(
-        row()
-            .key("library-header")
-            .w_full()
-            .gap(8.0)
-            .center_y()
-            .child(heading("Courses", 18.0, c.text))
-            .child(top_nav(c, s))
-            .child(el().grow(1.0))
-            .child(add_course_button(c))
-            .child(button(c, "theme-cycle", theme_label(s), false, |s| {
-                let next = match s.settings.theme.as_str() {
-                    "system" => "dark",
-                    "dark" => "light",
-                    _ => "system",
-                };
-                s.set_theme(next);
-            })),
-    );
 
-    if !s.continue_watching.is_empty() {
-        content = content.child(heading("Continue watching", 13.0, c.text));
-        let mut continue_cards = Vec::new();
-        for item in &s.continue_watching {
-            let id = item.video_id;
-            let title = item.title.clone();
-            let course = item.course_title.clone();
-            let chapter = item.chapter_title.clone().unwrap_or_default();
-            let pct = item.progress_pct;
-            let pos = format_clock(item.last_position_sec);
-            continue_cards.push(
-                col()
-                    .key(format!("continue-{}", item.video_id))
-                    .gap(4.0)
-                    .padding(8.0)
-                    .radius(8.0)
-                    .fill(c.card)
-                    .border(1.0, c.border)
-                    .motion(Spring::new(0.26, 0.0))
-                    .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
+    let course_count = s.library.len();
+    let video_count: usize = s.library.iter().map(|course| course.video_count).sum();
+    let completed_count: usize = s.library.iter().map(|course| course.completed_count).sum();
+    let watched_sec: f64 = s
+        .library
+        .iter()
+        .map(|course| course.total_watched_sec)
+        .sum();
+    let overall_progress = if course_count == 0 {
+        0
+    } else {
+        s.library
+            .iter()
+            .map(|course| course.progress_pct)
+            .sum::<i64>()
+            / course_count as i64
+    };
+
+    // Welcome hero; the five main actions live in the left sidebar.
+    content = content.child(
+        col()
+            .key("dashboard-hero")
+            .w_full()
+            .padding(16.0)
+            .gap(6.0)
+            .radius(12.0)
+            .fill(c.card)
+            .border(1.0, c.border)
+            .child(
+                row()
+                    .w_full()
+                    .gap(12.0)
+                    .center_y()
                     .child(
-                        row()
-                            .w_full()
-                            .gap(6.0)
-                            .center_y()
-                            .child(
-                                text("✓")
-                                    .key(format!("continue-tick-{}", item.video_id))
-                                    .font(type_::BODY)
-                                    .color(c.accent),
-                            )
-                            .child(
-                                text(title)
-                                    .font(TextStyle::new(12.5, 600.0))
-                                    .color(c.text)
-                                    .dir(Direction::Ltr)
-                                    .grow(1.0)
-                                    .min_w(0.0)
-                                    .wrap(),
-                            )
-                            .child(button(
-                                c,
-                                format!("continue-open-{}", item.video_id),
-                                "Open",
-                                true,
-                                move |s| s.open_video(id),
+                        col()
+                            .gap(3.0)
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .child(text("WELCOME BACK").font(type_::LABEL).color(c.accent))
+                            .child(heading("Your learning dashboard", 22.0, c.text))
+                            .child(muted_text(
+                                "Pick up a course below or add a new one to get started.",
+                                c.muted,
                             )),
                     )
-                    .child(muted_text(format!("{course} · {chapter} · {pos}"), c.muted))
                     .child(
-                        row()
-                            .gap(6.0)
-                            .center_y()
-                            .child(progress_bar(c, 120.0, pct, c.accent))
-                            .child(muted_text(format!("{pct}%"), c.muted)),
+                        col()
+                            .w(180.0)
+                            .gap(5.0)
+                            .child(muted_text("Overall progress", c.muted))
+                            .child(
+                                row()
+                                    .gap(8.0)
+                                    .center_y()
+                                    .child(progress_bar(c, 130.0, overall_progress, c.accent))
+                                    .child(muted_text(format!("{overall_progress}%"), c.muted)),
+                            ),
                     ),
-            );
-        }
-        content = content.child(responsive_grid(window_width, 340.0, 8.0, continue_cards));
-    }
+            ),
+    );
+    content = content.child(
+        col()
+            .key("dashboard-overview")
+            .w_full()
+            .gap(8.0)
+            .child(heading("Overview", 13.0, c.text))
+            .child(responsive_grid(
+                window_width,
+                180.0,
+                8.0,
+                vec![
+                    dashboard_metric(
+                        c,
+                        "dash-metric-courses",
+                        "Courses",
+                        format_integer_with_commas(course_count as i64),
+                        c.accent,
+                    ),
+                    dashboard_metric(
+                        c,
+                        "dash-metric-videos",
+                        "Videos",
+                        format_integer_with_commas(video_count as i64),
+                        c.accent,
+                    ),
+                    dashboard_metric(
+                        c,
+                        "dash-metric-completed",
+                        "Completed",
+                        format_integer_with_commas(completed_count as i64),
+                        c.success,
+                    ),
+                    dashboard_metric(
+                        c,
+                        "dash-metric-watched",
+                        "Time watched",
+                        format_duration(watched_sec),
+                        c.accent,
+                    ),
+                ],
+            )),
+    );
 
     if s.library.is_empty() {
         content = content.child(
@@ -741,13 +997,12 @@ fn library_view(s: &AppState, c: Colors, window_width: f32) -> El {
                 .child(label_text(
                     "Choose a folder that contains chapters and videos. Co Learn scans it automatically and keeps your progress, notes, and statistics on this computer.",
                     c.muted,
-                ))
-                .child(add_course_button(c)),
+                )),
         );
         return content;
     }
 
-    content = content.child(heading("Your library", 13.0, c.text));
+    content = content.child(heading("Your courses", 14.0, c.text));
     let card_stagger = Stagger::new(0.045);
     let mut course_cards = Vec::new();
     for (index, course) in s.library.iter().enumerate() {
@@ -961,22 +1216,6 @@ fn course_view(s: &AppState, c: Colors, window_width: f32) -> El {
         .child(stat_card(c, "Course time", total_line));
     content = content.child(cards);
 
-    content = content.child(
-        row()
-            .w_full()
-            .center_y()
-            .gap(6.0)
-            .child(heading("Seasons", 13.0, c.text))
-            .child(muted_text(
-                format!(
-                    "{} season{}",
-                    course.chapters.len(),
-                    if course.chapters.len() == 1 { "" } else { "s" }
-                ),
-                c.muted,
-            )),
-    );
-
     let chapter_stagger = Stagger::new(0.035);
     let mut season_cards = Vec::new();
     for (chapter_index, chapter) in course.chapters.iter().enumerate() {
@@ -1078,7 +1317,33 @@ fn course_view(s: &AppState, c: Colors, window_width: f32) -> El {
                 ),
         );
     }
-    content = content.child(responsive_grid(window_width, 320.0, 8.0, season_cards));
+    let mut seasons_col = col()
+        .key("course-seasons")
+        .w(244.0)
+        .min_w(244.0)
+        .gap(7.0)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(6.0)
+                .child(heading("Seasons", 13.0, c.text))
+                .child(muted_text(
+                    format!(
+                        "{} season{}",
+                        course.chapters.len(),
+                        if course.chapters.len() == 1 { "" } else { "s" }
+                    ),
+                    c.muted,
+                )),
+        );
+    if season_cards.is_empty() {
+        seasons_col = seasons_col.child(muted_text("No seasons found", c.muted));
+    }
+    for card in season_cards {
+        seasons_col = seasons_col.child(card);
+    }
+    let mut videos_col = col().key("course-videos").grow(1.0).min_w(0.0).gap(8.0);
 
     if let Some(selected_id) = s.selected_chapter
         && let Some((selected_index, chapter)) = course
@@ -1228,7 +1493,7 @@ fn course_view(s: &AppState, c: Colors, window_width: f32) -> El {
                     .child(bottom),
             );
         }
-        content = content.child(
+        videos_col = videos_col.child(
             col()
                 .key("selected-season")
                 .w_full()
@@ -1271,9 +1536,24 @@ fn course_view(s: &AppState, c: Colors, window_width: f32) -> El {
                             c.muted,
                         )),
                 )
-                .child(responsive_grid(window_width, 290.0, 7.0, video_cards)),
+                .child(responsive_grid(
+                    (window_width - 256.0).max(280.0),
+                    290.0,
+                    7.0,
+                    video_cards,
+                )),
         );
+    } else {
+        videos_col = videos_col.child(empty_state(c, "Select a season to see its videos"));
     }
+    content = content.child(
+        row()
+            .key("course-body")
+            .w_full()
+            .gap(12.0)
+            .child(seasons_col)
+            .child(videos_col),
+    );
     let _ = course_id;
     content
 }
@@ -1312,6 +1592,41 @@ fn empty_state(c: Colors, message: &str) -> El {
 // Player
 // --------------------------------------------------------------------------
 
+static ICON_LIBRARY: Icon = Icon {
+    name: "co-library",
+    view: 24.0,
+    body: r#"<path d="M4 4h6v16H6a2 2 0 0 1-2-2V4Zm8 0h8v14a2 2 0 0 1-2 2h-6V4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>"#,
+};
+static ICON_STATS: Icon = Icon {
+    name: "co-stats",
+    view: 24.0,
+    body: r#"<path d="M4 20V11m6 9V5m6 15v-7m-14 7h20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+static ICON_SETTINGS: Icon = Icon {
+    name: "co-settings",
+    view: 24.0,
+    body: r#"<circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3m0 14v3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1M2 12h3m14 0h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>"#,
+};
+static ICON_ADD: Icon = Icon {
+    name: "co-add",
+    view: 24.0,
+    body: r#"<path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+};
+static ICON_THEME: Icon = Icon {
+    name: "co-theme",
+    view: 24.0,
+    body: r#"<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>"#,
+};
+static ICON_CHEVRON_LEFT: Icon = Icon {
+    name: "co-chevron-left",
+    view: 24.0,
+    body: r#"<path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+static ICON_CHEVRON_RIGHT: Icon = Icon {
+    name: "co-chevron-right",
+    view: 24.0,
+    body: r#"<path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
 static ICON_ARROW_LEFT: Icon = Icon {
     name: "co-arrow-left",
     view: 24.0,
@@ -2509,8 +2824,7 @@ fn stats_view(s: &AppState, c: Colors, dark: bool) -> El {
             .gap(12.0)
             .center_y()
             .child(heading("Statistics", 18.0, c.text))
-            .child(el().grow(1.0))
-            .child(top_nav(c, s)),
+            .child(el().grow(1.0)),
     );
     let tabs = row()
         .gap(4.0)
@@ -2709,8 +3023,7 @@ fn settings_view(s: &AppState, c: Colors) -> El {
             .gap(12.0)
             .center_y()
             .child(heading("Settings", 18.0, c.text))
-            .child(el().grow(1.0))
-            .child(top_nav(c, s)),
+            .child(el().grow(1.0)),
     );
 
     content = content.child(

@@ -408,6 +408,8 @@ pub struct WindowState {
     pub x: Option<f32>,
     pub y: Option<f32>,
     pub maximized: bool,
+    #[serde(default)]
+    pub sidebar_minimized: bool,
 }
 
 impl Default for WindowState {
@@ -418,6 +420,7 @@ impl Default for WindowState {
             x: None,
             y: None,
             maximized: false,
+            sidebar_minimized: false,
         }
     }
 }

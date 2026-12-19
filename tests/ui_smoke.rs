@@ -106,6 +106,44 @@ fn headless_ui_course_and_library_flow() {
         rt.find(&format!("video-tick-{video_id}")).is_some(),
         "video row renders its check-circle state icon"
     );
+    for key in [
+        "sidebar",
+        "nav-library",
+        "nav-stats",
+        "nav-settings",
+        "add-course",
+        "theme-cycle",
+        "sidebar-toggle",
+        "course-seasons",
+        "course-videos",
+        "selected-season",
+    ] {
+        assert!(rt.find(key).is_some(), "course page renders {key}");
+    }
+    let (toggle_x, toggle_y) = rt.find("sidebar-toggle").unwrap();
+    rt.pointer_down(toggle_x, toggle_y);
+    rt.pointer_up(toggle_x, toggle_y);
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, _| {
+        assert!(
+            s.settings.window_state.sidebar_minimized,
+            "clicking the sidebar toggle minimizes it"
+        );
+    });
+    assert!(
+        rt.find("sidebar").is_some(),
+        "the minimized sidebar still renders its actions"
+    );
+    let (toggle_x, toggle_y) = rt.find("sidebar-toggle").unwrap();
+    rt.pointer_down(toggle_x, toggle_y);
+    rt.pointer_up(toggle_x, toggle_y);
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, _| {
+        assert!(
+            !s.settings.window_state.sidebar_minimized,
+            "clicking the sidebar toggle restores it"
+        );
+    });
     let (ax, ay) = rt.find("course-actions").unwrap();
     rt.pointer_down(ax, ay);
     rt.pointer_up(ax, ay);
@@ -124,6 +162,18 @@ fn headless_ui_course_and_library_flow() {
     assert!(
         rt.find("add-course").is_some(),
         "library renders Add Course"
+    );
+    assert!(
+        rt.find("dashboard-hero").is_some(),
+        "library renders the dashboard hero"
+    );
+    assert!(
+        rt.find("dash-metric-courses").is_some(),
+        "dashboard renders the courses overview metric"
+    );
+    assert!(
+        rt.find("theme-cycle").is_some(),
+        "dashboard renders the theme selector"
     );
     assert!(
         rt.find("app-logo").is_some(),

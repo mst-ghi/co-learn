@@ -134,7 +134,7 @@ Key assets: `assets/fonts/{Inter.ttf,Vazirmatn.ttf}`, `assets/logo/colearn-logo.
 
 - `README.md` is the front-door guide; `wiki/` is the deep reference; `AGENTS.md` is agent instructions.
 - If behavior/UX/schema/commands/assets/CI changes, update the matching wiki page(s) and any affected README/AGENTS statements in the same change.
-- Keep relative Markdown links valid. No stale references to `PROJECT_SPEC.md`. Avoid claiming features that are not implemented; inspect code when unsure (e.g., actual UI uses a slide-in player drawer, inline strings, seasons grid, Windows `win-setup`/`msix`/`win-zip` + signed `latest.json`, Linux `deb`/`AppImage`, updater settings/modals and in-place vs manual-download limits).
+- Keep relative Markdown links valid. No stale references to `PROJECT_SPEC.md`. Avoid claiming features that are not implemented; inspect code when unsure (e.g., actual UI uses a left sidebar with minimize/expand, a slide-in player drawer, inline strings, a seasons list beside the videos grid, Windows `win-setup`/`msix`/`win-zip` + signed `latest.json`, Linux `deb`/`AppImage`, updater settings/modals and in-place vs manual-download limits).
 - Keep this file concise and actionable; move long explanations to wiki pages.
 
 ## 8. Pitfalls checklist before committing

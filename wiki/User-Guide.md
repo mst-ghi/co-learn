@@ -2,21 +2,29 @@
 
 Co Learn is organized around four ideas: a **Library** of local course folders, a **Course** page for seasons and videos, a distraction-free **Player**, and local **Stats** that show your study habits. Everything stays on your computer.
 
+## Navigation
+
+A left sidebar is available on every screen except the full-bleed player. It holds the five main actions:
+
+- **Library**, **Stats**, **Settings** — switch screens; the current one is highlighted.
+- **Add Course** — opens the native folder picker (see below).
+- **Theme button** — cycles System → Dark → Light.
+
+The toggle at the bottom of the sidebar minimizes it to an icon-only rail or expands it back to show labels. Your choice is saved and restored on the next launch.
+
 ## Library
 
-The Library is the home screen.
+The Library is the home screen, laid out as a dashboard.
 
-- **Courses** — responsive grid of course cards. Each card shows:
+- **Overview** — at-a-glance counts for Courses, Videos, Completed videos, and Time watched, plus overall progress in the welcome banner.
+- **Courses** — responsive grid of course cards under **Your courses**. Each card shows:
   - a top banner: your course cover (`course.json` `cover`, or a root file named `cover.*`), falling back to the built-in Co Learn banner;
   - the course title (supports Persian/Arabic text);
   - video/completion/watched summary;
   - total duration, remaining time, and last watched position;
   - completion progress bar and percentage;
   - **Open** and **⋯** actions.
-- **Continue watching** — up to five recently watched, incomplete videos with saved position. Each card shows a tick mark, and **Open** jumps straight back into the player.
-- **Add Course** — opens the native folder picker, scans the folder, and shows a preview before importing.
-- **Theme button** — cycles System → Dark → Light.
-- **Navigation** — Library, Stats, Settings.
+Use **Add Course** in the sidebar to open the native folder picker, scan the folder, and show a preview before importing. Navigation and the theme button are also in the sidebar.
 
 Course card **⋯** menu:
 
@@ -61,11 +69,11 @@ The Course page has a compact header and **Actions ▾** menu:
 - **Export Notes as JSON**
 - **Remove Course** (confirmation required; database only)
 
-Below the header, the course is shown as a **seasons grid**:
+Below the header, the course is split into two columns: a fixed **seasons** list on the left (next to the dashboard sidebar) and a **videos** area on the right.
 
-- Each season card shows its leading chapter number/badge, title, completion progress, completed count, and total duration.
-- Click a season to select it. The selected season's videos appear in a grid below.
-- Selecting a season remembers it for the session; the course's default selection is the first season.
+- Each season card in the left column shows its leading chapter number/badge, title, completion progress, completed count, and total duration.
+- Click a season to select it. The selected season's videos appear in a responsive grid in the right-hand area.
+- Selecting a season remembers it for the session; the course's default selection is the first season. If a course has no seasons, the left column shows "No seasons found"; if none is selected, the right area prompts you to select a season.
 
 ### Video cards
 

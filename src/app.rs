@@ -411,9 +411,16 @@ impl AppState {
             "height": state.height,
             "x": state.x,
             "y": state.y,
-            "maximized": state.maximized
+            "maximized": state.maximized,
+            "sidebar_minimized": state.sidebar_minimized
         });
         let _ = service.set_setting("window_state", &value.to_string());
+    }
+
+    pub fn toggle_sidebar(&mut self) {
+        self.settings.window_state.sidebar_minimized =
+            !self.settings.window_state.sidebar_minimized;
+        self.save_window_state();
     }
 
     pub fn refresh_library(&mut self) {

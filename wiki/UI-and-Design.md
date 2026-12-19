@@ -12,7 +12,7 @@ Co Learn uses a compact, editorial desktop layout built entirely with Rune view 
 - **Direction:** the UI is English LTR. Course/video titles that may be Persian are rendered with LTR direction in list cards to keep their layout predictable; subtitles, notes, and content use bidi text detection/alignment.
 - **Motion:** Rune springs/transitions are used for screen/card/modal/menu/toast entrances, staggered card reveals, selected-season transitions, and button press scaling. Motion respects the platform reduced-motion setting.
 - **Toasts:** success 2.8 s, error 4.5 s, auto-dismissed by `poll` with a wake timer; also manually dismissible.
-- **Iconography:** custom inline SVG `rune::Icon` statics for player/action symbols (play, pause, rewind, forward, notes, file, info, focus, fullscreen, volume, speed, close, etc.). No icon font/CDN.
+- **Iconography:** custom inline SVG `rune::Icon` statics for player/action symbols (play, pause, rewind, forward, notes, file, info, focus, fullscreen, volume, speed, close, etc.) and sidebar symbols (library, stats, settings, add, theme, chevrons). No icon font/CDN.
 
 ## Window chrome
 
@@ -20,30 +20,42 @@ Co Learn uses a compact, editorial desktop layout built entirely with Rune view 
 - Left: app logo (`app-logo`, 19 px) + title `Co Learn — <Screen>`.
 - Center: draggable region; window controls on the right use keys `win-minimize`, `win-maximize` (or fullscreen), `win-close`.
 - Custom controls respect platform chrome insets and caption colors.
-- Window state (size/position/maximized) persists via settings.
+- Window state (size/position/maximized, plus sidebar minimized/expanded) persists via settings.
+
+## Left sidebar
+
+A persistent left sidebar (`sidebar`) next to the content (`app-body`) holds all five main actions, so they are available on every screen except the full-bleed player:
+
+- **MENU** section: Library (`nav-library`), Stats (`nav-stats`), Settings (`nav-settings`); the active screen is highlighted with the accent color.
+- **ACTIONS** section: Add Course (`add-course`) and the theme cycle button (`theme-cycle`, System → Dark → Light).
+- Bottom toggle (`sidebar-toggle`): minimizes the sidebar to a 64 px icon-only rail (no section labels) or expands it to 208 px with text labels. The state is saved to window settings and survives restarts.
 
 ## Screens
 
-### Library (`library`)
+### Library / dashboard (`library`)
 
-- Header: **Courses** heading, navigation (`nav-library`, `nav-stats`, `nav-settings`), **Add Course** (`add-course`), theme cycle button.
-- **Continue watching** section: cards (`continue-{video_id}`) with a tick mark (`continue-tick-{video_id}`), course/chapter/position, progress, and **Open** (`continue-open-{video_id}`); limited to recent incomplete videos with a saved position.
-- **Your library** grid: responsive columns (min card width 360 px, 8 px gap, 1–4 columns).
+The home screen is a dashboard; the five main actions live in the left sidebar rather than a header bar.
+
+- **Welcome hero** (`dashboard-hero`): greeting, tagline, and an overall progress bar (average of course progress).
+- **Overview** (`dashboard-overview`): four metric cards — Courses, Videos, Completed, Time watched — keyed `dash-metric-courses`, `dash-metric-videos`, `dash-metric-completed`, `dash-metric-watched`. Each card has an accent bar and a staggered entrance.
+- There is no **Continue watching** section; resume from the course page or the last-watched line on a course card.
+- **Your courses** grid: responsive columns (min card width 360 px, 8 px gap, 1–4 columns).
   - Card (`course-card-{id}`) with motion/stagger entrance.
   - Top banner (`course-banner-{id}`): 136 px tall, full card width, `SurfaceFit::Fill` crop, clipped to card radius. Uses the course cover if loaded, otherwise the embedded default banner.
   - Body: title (LTR direction, wraps), **Open** (`course-open-{id}`), menu trigger `⋯` (`course-menu-{id}`), meta line (videos, completed, watched), duration/remaining/last-watched line, progress bar and percentage.
   - Card menu (`library-course-menu`): Update Structure, Open Folder, Remove.
-- Empty state (`library-empty`) explains folder scanning and offers **Add Course**.
+- Empty state (`library-empty`) explains folder scanning; use **Add Course** in the sidebar.
 
 ### Course (`course`)
 
 - Header: back (`course-back`), course title, **Actions ▾** (`course-actions`) opening an anchored menu:
   - `menu-update-course`, `menu-open-folder`, `menu-export-md`, `menu-export-json`, `menu-remove-course`.
 - Summary stats row (videos, completed, watched time, progress).
-- **Seasons grid**: responsive (min 320 px), cards keyed `chapter-toggle-{id}`:
+- Two-column body (`course-body`): a fixed-width seasons column on the left (`course-seasons`, 244 px) beside the videos area (`course-videos`), which grows to fill the remaining width.
+- **Seasons list** (`course-seasons`): vertical cards keyed `chapter-toggle-{id}`:
   - leading number badge parsed from chapter label (`chapter_label_parts`), clean title (badge prefix removed if redundant), progress bar/percentage, completed/total and duration.
-  - Selected season shows accent border; clicking selects it and displays its videos below.
-- **Selected season panel** (`selected-season`): responsive video card grid (min 290 px):
+  - Selected season shows accent border; clicking selects it and displays its videos in the right-hand area. A "No seasons found" fallback appears when the course has none.
+- **Selected season panel** (`selected-season`): responsive video card grid (min 290 px across the available right-hand width); selecting no season shows an empty-state prompt:
   - card `video-row-{id}`: icon-only circular check-circle completion toggle `video-complete-{id}` (icon key `video-tick-{id}`; green check = completed, blue/accent = in progress, muted = not started; state-specific `.label`/`.help` tooltip text), open button `video-open-{id}`, duration;
   - bottom row: progress bar/percent and resource kind badges (`SUB`, `PDF`, `MD`, `TXT`, `PPT`, `FILE`) — no "Complete/Uncomplete" text button.
 
@@ -69,7 +81,7 @@ Full-bleed layout:
 
 ### Stats (`stats`)
 
-- Header + navigation; granularity tabs `stats-daily`, `stats-weekly`, `stats-monthly`, `stats-yearly`.
+- Header with a heading (navigation lives in the left sidebar); granularity tabs `stats-daily`, `stats-weekly`, `stats-monthly`, `stats-yearly`.
 - Empty state with refresh button `stats-refresh`.
 - Summary cards: total watch time, this week, this month, streak, previous-period comparison.
 - `rune-kit` charts:
@@ -78,6 +90,8 @@ Full-bleed layout:
   - horizontal bar chart `stats-progress` (course completion).
 
 ### Settings (`settings`)
+
+Header with a heading; navigation and the theme cycle live in the left sidebar.
 
 Sections:
 
@@ -109,12 +123,11 @@ Sections:
 
 | Area | Min card width |
 | --- | --- |
-| Continue watching | 340 px |
-| Library course grid | 360 px |
-| Seasons grid | 320 px |
+| Dashboard overview metrics | 180 px |
+| Dashboard course grid | 360 px |
 | Selected-season videos | 290 px |
 
-Player drawer width is capped to a fraction of window width, and modal bodies scroll rather than overflow.
+The left sidebar is 208 px when expanded or 64 px when minimized; the content width passed to the dashboard and course screens is the window width minus the sidebar width. The course seasons column is a fixed 244 px, and the videos grid uses the remaining width (minimum 290 px per video card). The player ignores the sidebar and uses the full window width. Player drawer width is capped to a fraction of window width, and modal bodies scroll rather than overflow.
 
 ## Accessibility and keyboard
 
@@ -122,7 +135,7 @@ Player drawer width is capped to a fraction of window width, and modal bodies sc
 - All primary actions have text labels or accessible labels (e.g. `Course actions`, icon button labels).
 - Hover/press feedback and press-scale animations; modals can be dismissed with Escape; focus/capture states are explicit.
 - Keyboard shortcuts only trigger when focus is not inside a text input/editor, avoiding interference with typing. Modals take precedence over global shortcuts.
-- Custom SVG icons are paired with labels on buttons.
+- Custom SVG icons are paired with labels on buttons; the minimized sidebar shows icon-only navigation/action buttons with accessible labels and tooltips.
 
 ## Assets and how to update them
 
@@ -155,14 +168,16 @@ Render the PNG from SVG with Chrome headless (transparent background):
 
 ### Icons
 
-Player/action icons are SVG path constants in `src/ui.rs` compiled through Rune’s `Icon`. Add a new `pub static ICON_*` and a helper button if a new icon is needed; keep labels/accessibility keys.
+Player/action/sidebar icons are SVG path constants in `src/ui.rs` compiled through Rune’s `Icon`. Add a new `pub static ICON_*` and a helper button if a new icon is needed; keep labels/accessibility keys.
 
 ## Test keys and headless inspection
 
 Key elements use descriptive `.key("...")` values referenced by `tests/ui_smoke.rs` and scripts. When renaming a key, update tests and scripts. Common keys:
 
-- Shell: `titlebar`, `app-logo`, `nav-library`, `nav-stats`, `nav-settings`, `toast`, `modal-scrim`, `modal-sheet`.
-- Library/course: `library`, `add-course`, `continue-{id}`, `continue-open-{id}`, `continue-tick-{id}`, `course-card-{id}`, `course-banner-{id}`, `course-open-{id}`, `course-menu-{id}`, `course-actions`, `selected-season`, `chapter-toggle-{id}`, `video-row-{id}`, `video-open-{id}`, `video-tick-{id}`, `video-complete-{id}`.
+- Shell: `titlebar`, `app-logo`, `app-body`, `content`, `toast`, `modal-scrim`, `modal-sheet`.
+- Sidebar: `sidebar`, `nav-library`, `nav-stats`, `nav-settings`, `add-course`, `theme-cycle`, `sidebar-toggle`.
+- Library/dashboard: `library`, `dashboard-hero`, `dashboard-overview`, `dash-metric-courses`, `dash-metric-videos`, `dash-metric-completed`, `dash-metric-watched`, `course-card-{id}`, `course-banner-{id}`, `course-open-{id}`, `course-menu-{id}`.
+- Course: `course-actions`, `course-body`, `course-seasons`, `course-videos`, `selected-season`, `chapter-toggle-{id}`, `video-row-{id}`, `video-open-{id}`, `video-tick-{id}`, `video-complete-{id}`.
 - Player/drawer: `player`, `player-top`, `player-controls`, `player-complete`, `play-pause`, `seek`, `seek-back`, `seek-forward`, `mute`, `volume-slider`, `speed`, `fullscreen`, `focus-mode`, `subtitle-overlay`, `player-idle-subtitles`, `up-next-card`, `up-next-play`, `player-side`, `drawer-tab-*`, `note-editor`, `save-note`.
 - Modals: `scan-cancel`, `scan-confirm`, `remove-confirm`, `close-confirm`, `restart-now`, `update-later`, `update-install-confirm`, `update-download-later`, `update-download-confirm`, `pdf-prev`, `pdf-next`.
 - Settings → Updates: `settings-updates`, `update-status`, `update-progress`, `update-check`, `update-install`, `update-download`.

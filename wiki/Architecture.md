@@ -55,7 +55,7 @@ service.rs  (AppService: validation, transactions, orchestration)
 
 ### Responsibilities
 
-- **`main.rs`**: assembles the Rune `AppSpec`, registers fonts and scenes, sets the app icon, configures a 36 px custom titlebar (`controls(false)`), wires close/quit hooks, handles updater quit handoff, and runs early Linux/Windows updater supervisor/installer commands before GUI startup.
+- **`main.rs`**: assembles the Rune `AppSpec`, registers fonts and scenes, sets the app icon, configures a 36 px custom titlebar (`controls(false)`), wires close/quit hooks, handles updater quit handoff, handles the Linux `RUNE_STAGE_WARM=1 --version` banner before Rune starts, and runs early Linux/Windows updater supervisor/installer commands before GUI startup.
 - **`app.rs`**:
   - defines `Screen`, `PlayerTab`, `PreviewKind`, `Modal`, `Toast`, and the large `AppState`;
   - implements domain actions used by the UI (navigate, add/update/remove course, open video, play/pause/seek/volume/speed, notes, bookmarks, resources, PDF modal, stats, settings, backup/restore/export);

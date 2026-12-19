@@ -98,6 +98,7 @@ Notes:
 - `[package.metadata.rune.bundle]` sets the packaged app name (`Co Learn`), category, and `icon = "assets/logo/colearn-logo.png"`; without `icon`, Rune falls back to a transparent placeholder for AppImage/MSIX and omits the icon from `.deb` desktop entries.
 - `rune bundle` emits `co-learn.bundle.json` next to artifacts with hashes/metadata. A single invocation with all comma-separated formats records every artifact; separate format invocations overwrite the same receipt, so use one call per OS.
 - Update supervisors run early in `src/main.rs`: Linux uses `rune_update::linux::run_if_asked_with_config`, and Windows uses `rune_update::win_install::run_if_asked_with_product` plus the `--apply-update` supervisor (`rune_update::windows::run_if_asked_with`). Keep these hooks alongside the pinned `rune-update` revision.
+- Linux staged-binary verification runs the unpacked/AppImage binary with `RUNE_STAGE_WARM=1 --version` under a display-free, scrubbed environment. `src/main.rs` therefore calls `rune::handoff::stage_warm_linux_on_version_if_asked` before Rune initialises so the binary prints `co-learn <version> (stable)` and exits 0; `tests/version_probe.rs` guards this contract.
 - In-place auto-update support is platform/install dependent: writable AppImages and writable unpacked user installs (`<root>/bin/co-learn` + `install.json`) update on Linux; Windows per-user `win-setup` installs update in place with the `win-zip` payload. `.deb`, `.rpm`, read-only AppImages, and unsupported layouts show the manual download page; MSIX is not self-updating. Updater state lives in `<data>/updater-store.json` and staging in `<cache>/updates/`, never in course folders.
 - `latest.json` is signed by the Ed25519 seed in the repository secret `UPDATE_SIGNING_KEY` (base64 32-byte seed). The matching public key is embedded as `UPDATE_PUBLIC_KEY` in `src/updater.rs`; never commit the seed or print it in logs.
 
@@ -108,8 +109,8 @@ Notes:
 3. Run local validation (`cargo fmt --check`, clippy, tests).
 4. Commit and create an annotated tag `vX.Y.Z`, then push the tag:
    ```sh
-   git tag -a v0.3.0 -m "Co Learn v0.3.0"
-   git push origin v0.3.0
+   git tag -a v0.3.1 -m "Co Learn v0.3.1"
+   git push origin v0.3.1
    ```
 5. Watch the release workflow (`build` Linux/Windows + `publish`); verify both renamed receipts, all installers (`.deb`, `.AppImage`, setup `.exe`, `.msix`, `win-zip`), and signed `latest.json` attach to the GitHub Release. Check `latest.json` contains the expected target keys (`linux-x64-appimage`, `linux-x86_64-deb`, `windows-x86_64`, `windows-x86_64-setup`, `windows-x86_64-msix`) and that Steps 4-5 report green.
 6. Optionally smoke-test installers and updates:

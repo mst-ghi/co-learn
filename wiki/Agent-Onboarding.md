@@ -45,7 +45,7 @@ Use a temp `HOME`/copied DB for anything data-mutating. Never corrupt a real use
 | Progress/stats/sessions | `src/service.rs`, `src/format.rs`, `src/app.rs` poll logic |
 | Backup/restore/export | `src/service.rs`, `src/security.rs`, `wiki/Data-and-Storage.md` |
 | Icons/logo/banners/fonts | `src/ui.rs` icons, `assets/`, `src/main.rs`, `src/app.rs` |
-| Automatic updates | `src/updater.rs`, `src/app.rs` hooks/state, `src/main.rs` supervisor hooks, `src/ui.rs` Settings Updates/modals, `tests/ui_smoke.rs`, `.github/workflows/release.yml`, `wiki/Security-and-Privacy.md`, `wiki/Packaging-and-Release.md` |
+| Automatic updates | `src/updater.rs`, `src/app.rs` hooks/state, `src/main.rs` supervisor + Linux `--version` stage-warm banner hooks, `src/ui.rs` Settings Updates/modals, `tests/ui_smoke.rs`, `tests/version_probe.rs`, `.github/workflows/release.yml`, `wiki/Security-and-Privacy.md`, `wiki/Packaging-and-Release.md` |
 | CI / packaging | `.github/workflows/release.yml`, `Cargo.toml`, `.rune-pin.json`, `wiki/Packaging-and-Release.md` (win-zip, signed `latest.json`, `UPDATE_SIGNING_KEY` secret) |
 
 ## Non-negotiable guardrails

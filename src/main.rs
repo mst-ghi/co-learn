@@ -49,7 +49,18 @@ fn scene_settings(s: &mut AppState) {
     s.navigate(Screen::Settings);
 }
 
+/// Banner printed by the Linux updater's staged-binary `--version` probe.
+///
+/// `rune-update` sets `RUNE_STAGE_WARM=1`, clears `DISPLAY`/`WAYLAND_DISPLAY`, runs the staged
+/// binary with `--version`, and requires an exact match against `co-learn <version> (stable)`.
+/// This must be handled before Rune initialises its event loop, which needs a display server.
+#[cfg(target_os = "linux")]
+const VERSION_BANNER: &str = concat!("co-learn ", env!("CARGO_PKG_VERSION"), " (stable)");
+
 fn main() {
+    #[cfg(target_os = "linux")]
+    rune::handoff::stage_warm_linux_on_version_if_asked(VERSION_BANNER);
+
     #[cfg(windows)]
     {
         let product = || {

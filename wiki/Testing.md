@@ -1,6 +1,6 @@
 # Testing
 
-Co Learn has no JavaScript test runner. All tests are Rust (`cargo test`), including service integration tests, PDF rendering, and Rune headless UI smoke tests. The current suite is **41 tests** (29 unit, 1 PDF, 7 service, 4 headless Rune UI).
+Co Learn has no JavaScript test runner. All tests are Rust (`cargo test`), including service integration tests, PDF rendering, Rune headless UI smoke tests, and the Linux updater version probe. The current suite is **42 tests** (29 unit, 1 PDF, 7 service, 4 headless Rune UI, 1 updater version probe).
 
 ## Running tests
 
@@ -10,6 +10,7 @@ cargo test --lib                             # unit tests in src modules only
 cargo test --test service_tests              # service integration suite
 cargo test --test ui_smoke                   # headless Rune UI tests
 cargo test --test pdf_tests                  # PDFium render test
+cargo test --test version_probe              # Linux staged-update --version banner
 cargo test headless_ui_course_and_library_flow -- --nocapture
 ```
 
@@ -36,6 +37,7 @@ CI runs formatting, clippy, and the full workspace test suite, then builds relea
 | `tests/service_tests.rs` | `scan_course_folder`/confirm/list/course detail; update structure preserving progress and removing deleted files; progress clamping, sessions, completion rules; subtitles/text/notes/bookmarks/export; stats buckets/weekly/streak/series; settings validation, backup/restore; stale open sessions cleaned on startup |
 | `tests/ui_smoke.rs` | Headless Rune flows: course/library with scan modal + cover/banner rendering; player open, auto-play state, drawer opening with notes, subtitles; PDF modal via real minimal PDF, resource preview, settings/stats screens; Settings → Updates status/progress, Ready install action, Update Ready confirmation modal, and Disabled state |
 | `tests/pdf_tests.rs` | PDFium loads the bundled Linux library and renders a minimal PDF page to RGBA |
+| `tests/version_probe.rs` | Linux staged-binary probe: `RUNE_STAGE_WARM=1 --version` prints `co-learn <version> (stable)` and exits 0 without a display server |
 
 Integration tests use `tempfile::tempdir()` for data/courses, `AppPaths::new(data, cache, logs)`, and `open_with_paths` so they never touch a user's real library. `tests/ui_smoke.rs` sets up `AppState` via `open_with_paths` + `setup(&mut state, Arc::new(|| {}))`, then builds a Rune `Runtime` with `Env { system_dark, scale }` and drives actions/pointer events. Because no app handle is attached, the updater stays `Disabled` in tests and no network worker starts; updater tests never make network requests. Tests also verify the course cover from a `course.json` dataset is detected and loaded.
 

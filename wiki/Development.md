@@ -48,7 +48,7 @@ Do not skip tests because the change is "just UI" — headless UI smoke tests an
 
 | File | Owns | Do not put here |
 | --- | --- | --- |
-| `src/main.rs` | App entry, Rune `AppSpec`, scenes, fonts, icon, titlebar config, updater supervisor/quit hooks | Business logic |
+| `src/main.rs` | App entry, Rune `AppSpec`, scenes, fonts, icon, titlebar config, updater supervisor/quit hooks, Linux `--version` stage-warm banner | Business logic |
 | `src/app.rs` | `AppState`, screens/modals, user actions, lifecycle hooks, updater state, polling, shortcuts | SQL, filesystem access, raw widget styling |
 | `src/ui.rs` | View functions, widgets, colors, titlebar, screens, modals, update settings/dialogs, icons | DB/filesystem calls, network, stateful side effects |
 | `src/updater.rs` | Signed GitHub-release update checks/downloads, Ed25519 trust policy, persistent updater state, confirmation-gated install handoff | UI code, extra network clients, telemetry, course writes |
@@ -60,7 +60,7 @@ Do not skip tests because the change is "just UI" — headless UI smoke tests an
 | `src/security.rs` | Path containment, destination rules, URL validation, HTML sanitization | Feature-specific behavior |
 | `src/pdf.rs` | PDFium discovery, PDF validation, page rendering | UI modal |
 | `src/format.rs` | Time/date formatting, natural sort, stats range math | Rune views |
-| `tests/` | Service, PDF, headless UI integration tests | Production code |
+| `tests/` | Service, PDF, headless UI, and updater version-probe integration tests | Production code |
 
 Rules of thumb:
 

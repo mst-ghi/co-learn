@@ -64,7 +64,7 @@ cargo run
 
 | File | Responsibility | Key rules |
 | --- | --- | --- |
-| `src/main.rs` | Rune `AppSpec`, scenes, fonts, icon, 36px custom titlebar, quit hooks, early Linux/Windows updater supervisor hooks | Contains `#![forbid(unsafe_code)]`; keep startup thin |
+| `src/main.rs` | Rune `AppSpec`, scenes, fonts, icon, 36px custom titlebar, quit hooks, early Linux/Windows updater supervisor hooks, Linux `--version` stage-warm banner for the staged-binary probe | Contains `#![forbid(unsafe_code)]`; keep startup thin |
 | `src/app.rs` | `AppState`, `Screen`, `Modal`, actions, `setup`/`poll`/`on_key`/`on_close`/`on_quit` hooks, update state/actions, progress tracking, covers | Owns state transitions; calls service/updater; never raw SQL/fs |
 | `src/ui.rs` | All views/widgets/colors/titlebar/screens/modals/player overlay+drawer/icons/Settings Updates + update modals | **Pure view code**; reads state, dispatches actions; no file/DB/process I/O |
 | `src/updater.rs` | Signed GitHub-release update checks/downloads, Ed25519 trust policy, persistent updater state, confirmation-gated install handoff | HTTPS only through pinned `rune-update`; no telemetry; never writes course folders |
@@ -79,6 +79,7 @@ cargo run
 | `tests/service_tests.rs` | Service integration (scan/update/progress/subtitles/notes/stats/settings/backup) | Temp dirs only |
 | `tests/ui_smoke.rs` | Rune headless UI flows (library/course, player/notes/resources, PDF modal/settings/stats, updater settings/modal) | Uses stable `.key(...)` lookups |
 | `tests/pdf_tests.rs` | Minimal PDF rendered via bundled PDFium | Needs `assets/pdfium/linux-x64/libpdfium.so` or `CO_LEARN_PDFIUM_DIR` |
+| `tests/version_probe.rs` | Linux `RUNE_STAGE_WARM=1 --version` banner and exit status for staged-update verification | Spawns the binary without a display server; no network or real data |
 | `.github/workflows/release.yml` | CI: fmt/clippy/test + `rune check` + bundles (Linux deb/AppImage, Windows win-setup/msix/win-zip) + signed `latest.json` publish job | Pinned PDFium Chromium 8206; pinned Rune CLI; pinned `rune-update-sign`; `UPDATE_SIGNING_KEY` secret; Linux `deb,appimage`/Windows `win-setup,msix,win-zip` in single `rune bundle` calls; `--out-dir dist`; appimagetool extracted to `/opt/appimagetool`; Windows SDK `makeappx` located on PATH |
 
 Key assets: `assets/fonts/{Inter.ttf,Vazirmatn.ttf}`, `assets/logo/colearn-logo.{svg,png}` (simple navy rounded square, open book + play cutout, 1024 RGBA), `assets/banners/course-default.{svg,png}` (1600×600 fallback), `assets/pdfium/linux-x64/` + licenses. Course-specific covers live in course folders (`cover.png` + `course.json`), not in the repo. `Cargo.toml` `[package.metadata.rune.bundle]` points `rune bundle` at `assets/logo/colearn-logo.png` (plus name/category) so Linux/Windows installers carry the logo; keep it if adding/moving icons. Windows builds include a target-windows `rune-update` dependency (`win-install` feature) and call `run_if_asked_with_product` plus the `--apply-update` supervisor early in `src/main.rs` so `win-setup` `.exe` embeds `RNWININSTALL_V1` and self-extracts; Linux/Windows updater handoffs also call early supervisor hooks. Cross-platform `rune-update` (features `in-app,net,tar-zst,delta,ed25519`) performs signed update checks/downloads; the Ed25519 public key lives in `src/updater.rs`, the private seed lives only in the `UPDATE_SIGNING_KEY` GitHub Actions secret, and RELEASE publishes `latest.json` with `rune-update-sign`.
@@ -126,7 +127,7 @@ Key assets: `assets/fonts/{Inter.ttf,Vazirmatn.ttf}`, `assets/logo/colearn-logo.
   - PDF → `tests/pdf_tests.rs` / `pdf.rs` limits.
 - Include error paths and edge cases (invalid dataset/path escape/malformed subtitle/newer DB/seek jump/deleted file/oversized PDF/Persian digits/RTL cues).
 - Tests must be deterministic, use temp dirs, never sleep/poll wall-clock, never depend on real home/course data.
-- Prior suite: ~41 tests (29 unit, 1 PDF, 7 service, 4 UI smoke). Don't reduce coverage; add assertions when fixing bugs. Updater tests must not perform network calls.
+- Prior suite: ~42 tests (29 unit, 1 PDF, 7 service, 4 UI smoke, 1 updater version probe). Don't reduce coverage; add assertions when fixing bugs. Updater tests must not perform network calls.
 - UI changes require visual verification via headless snapshot(s), not only key assertions.
 - Update `wiki/Testing.md` if suite structure/commands change.
 

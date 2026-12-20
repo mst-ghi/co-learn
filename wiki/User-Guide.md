@@ -201,7 +201,8 @@ How watch time is recorded:
 
 ### Updates
 
-- Co Learn checks for signed updates shortly after launch (about 10 seconds) and every 6 hours. Newer updates are downloaded and verified in the background.
+- Co Learn checks for signed updates at launch and every 6 hours. Newer updates are downloaded and verified in the background.
+- The titlebar shows a small update indicator next to the window controls: a spinner while checking, a circular progress ring while downloading, and an **Install & Restart** button once an update is ready. Clicking that badge opens the confirmation dialog.
 - **Installation always asks first.** When an update is downloaded and verified, a confirmation dialog offers **Restart & Install** or **Later**. Restarting saves your progress and window state, closes the app, applies the update, and relaunches.
 - **Settings → Updates** shows the current version, live status/progress, and a **Check for Updates** button. **Install Update…** opens the confirmation dialog for a ready update.
 - Update support depends on how Co Learn is installed: writable AppImages and per-user Windows setup installs can update in place. `.deb` installs, read-only AppImages, and layouts Co Learn cannot replace safely show **Open Download Page** instead; the download opens in your browser only after you confirm. MSIX installs are updated manually.

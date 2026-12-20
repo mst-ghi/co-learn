@@ -9,9 +9,9 @@ use crate::updater::UPDATE_RELEASES_URL;
 use rune::Color;
 use rune::tok::{self, type_};
 use rune::{
-    Align, Block, Cx, Direction, El, FileDialogOptions, Icon, Key, KeyEvent, Mark, PointerEvent,
-    ScrollSpec, Side, Spring, Stagger, SurfaceFit, TextStyle, Transition, Tx, col, el, icon, oklch,
-    row, text,
+    Align, Block, Cx, Direction, El, FileDialogOptions, Icon, Key, KeyEvent, LoopSpec, Mark,
+    PointerEvent, ScrollSpec, Side, Spring, Stagger, SurfaceFit, TextStyle, Transition, Tx, col,
+    el, icon, oklch, row, text,
 };
 use rune_kit::{BarChart, Kit, LineChart, Markdown, TextArea, TextInput};
 use rune_update::machine::View;
@@ -215,6 +215,106 @@ fn progress_bar(c: Colors, width: f32, pct: i64, color: Color) -> El {
         .child(el().w(fill_width).h(6.0).radius(3.0).fill(color))
 }
 
+// A thin circular track with a colored sweep. The inner disc punches the center out so the
+// gradient reads as a ring instead of a pie. `from` starts at 12 o'clock and sweeps clockwise.
+fn update_ring(c: Colors, key: &'static str, fill: f32, track: Color, spinning: bool) -> El {
+    const SIZE: f32 = 18.0;
+    const HOLE: f32 = 12.0;
+    let from = -std::f32::consts::FRAC_PI_2;
+    let arc = fill.clamp(0.0, 1.0);
+    let mut ring = col()
+        .key(key)
+        .size(SIZE, SIZE)
+        .radius(SIZE / 2.0)
+        .center()
+        .conic_gradient(
+            [0.5, 0.5],
+            from,
+            [(arc, c.accent), (arc, track), (1.0, track)],
+        );
+    if spinning {
+        ring = ring.looping(LoopSpec::rotation(0.9));
+    }
+    ring.child(
+        el().key(format!("{key}-hole"))
+            .size(HOLE, HOLE)
+            .radius(HOLE / 2.0)
+            .fill(c.bg),
+    )
+}
+
+// Compact state indicator in the titlebar, just left of the window controls. Keeps the signed
+// updater's state visible without opening Settings: checking, downloading, then install/restart.
+fn update_indicator(c: Colors, s: &AppState) -> El {
+    match &s.updater.view {
+        View::Starting | View::Checking => row()
+            .key("update-indicator")
+            .role("status")
+            .label("Checking for updates")
+            .center_y()
+            .gap(6.0)
+            .child(update_ring(
+                c,
+                "update-indicator-spinner",
+                0.22,
+                c.track,
+                true,
+            ))
+            .child(text("Checking…").font(type_::LABEL).color(c.muted)),
+        View::Downloading(_) => {
+            let pct = s
+                .updater
+                .progress
+                .as_ref()
+                .map(|p| p.percent())
+                .unwrap_or(0);
+            row()
+                .key("update-indicator")
+                .role("status")
+                .label(format!("Downloading update, {pct} percent"))
+                .center_y()
+                .gap(6.0)
+                .child(update_ring(
+                    c,
+                    "update-indicator-progress",
+                    (pct.clamp(1, 100) as f32) / 100.0,
+                    c.track,
+                    false,
+                ))
+                .child(text(format!("{pct}%")).font(type_::LABEL).color(c.muted))
+        }
+        View::Installing(_) => row()
+            .key("update-indicator")
+            .role("status")
+            .label("Installing update")
+            .center_y()
+            .gap(6.0)
+            .child(update_ring(
+                c,
+                "update-indicator-spinner",
+                0.22,
+                c.track,
+                true,
+            ))
+            .child(text("Installing…").font(type_::LABEL).color(c.muted)),
+        View::Ready(_) | View::DownloadRequired(_) | View::Installed(_) => {
+            button(c, "update-indicator", "Install & Restart", true, |s| {
+                s.open_update_confirmation()
+            })
+            .label("Install and restart to apply the update")
+            .px(7.0)
+            .py(2.0)
+        }
+        View::Error(_) => button(c, "update-indicator", "Update failed", false, |s| {
+            s.navigate(Screen::Settings)
+        })
+        .label("Update failed, open update settings")
+        .px(7.0)
+        .py(2.0),
+        View::UpToDate | View::Idle | View::Disabled => el(),
+    }
+}
+
 fn responsive_grid(width: f32, min_card: f32, gap: f32, items: Vec<El>) -> El {
     if items.is_empty() {
         return col();
@@ -377,6 +477,7 @@ fn titlebar(cx: &mut Cx<AppState>, c: Colors, s: &AppState, dark: bool) -> El {
     }
     bar.child(text(title).font(TextStyle::new(12.5, 600.0)).color(c.text))
         .child(el().grow(1.0))
+        .child(update_indicator(c, s))
         .child(window_button(
             c,
             "win-minimize",

@@ -154,7 +154,9 @@ pub fn base_config() -> UpdaterConfig {
     config.auto_check = true;
     config.auto_install_on_ready = false;
     config.install_on_quit = false;
-    config.initial_delay = Duration::from_secs(10);
+    // Kick off the first signed check immediately so the header indicator shows the checking
+    // state as soon as the app starts, rather than idling until the first delayed tick.
+    config.initial_delay = Duration::ZERO;
     config.check_interval = Duration::from_secs(6 * 60 * 60);
     config.trust = TrustPolicy {
         ed25519_public_keys: vec![UPDATE_PUBLIC_KEY],
@@ -469,6 +471,7 @@ mod tests {
         assert_eq!(config.bundle_id, "dev.rune.co-learn");
         assert!(config.auto_check);
         assert!(!config.auto_install_on_ready);
+        assert!(config.initial_delay.is_zero());
         assert_eq!(config.trust.signature_mode, SignatureMode::Required);
         assert_eq!(config.trust.ed25519_public_keys, vec![UPDATE_PUBLIC_KEY]);
         assert!(config.trust.enforce_monotonic_sequence);

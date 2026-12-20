@@ -18,7 +18,8 @@ Co Learn uses a compact, editorial desktop layout built entirely with Rune view 
 
 - Titlebar height: 36 px, native caption controls disabled (`Titlebar::new(36.0).controls(false)`).
 - Left: app logo (`app-logo`, 19 px) + title `Co Learn — <Screen>`.
-- Center: draggable region; window controls on the right use keys `win-minimize`, `win-maximize` (or fullscreen), `win-close`.
+- Center: draggable region; a compact auto-update indicator (`update-indicator`) sits immediately left of the window controls. It mirrors the updater state: a rotating arc spinner (`update-indicator-spinner`) while checking or installing, a circular progress ring (`update-indicator-progress`) while downloading, and an "Install & Restart" button when an update is ready. Clicking the ready/failed badge opens the existing update confirmation modal or navigates to Settings Updates. It is hidden when idle/up to date.
+- Window controls on the right use keys `win-minimize`, `win-maximize` (or fullscreen), `win-close`.
 - Custom controls respect platform chrome insets and caption colors.
 - Window state (size/position/maximized, plus sidebar minimized/expanded) persists via settings.
 
@@ -100,7 +101,7 @@ Sections:
 2. **Database:** read-only DB path, `backup-db`, `restore-db`, helper text about online backup and restart.
 3. **Keyboard shortcuts:** rows `shortcut-row-{action}` with combo and `shortcut-rebind-{action}`; capture state shows "Press a key combination…" plus `shortcut-cancel-{action}`; `reset-shortcuts` button; conflict hint.
 4. **Local data:** `clear-cache` button opening confirmation modal; note that close confirmation is always enabled.
-5. **Updates:** current version and live updater status (`update-status`); while downloading shows `update-progress` plus step and byte counts; actions include `update-check` (Check for Updates), `update-install` (Install Update… when `Ready`), and `update-download` (Open Download Page… when `DownloadRequired`). `Disabled` explains that this installation cannot update automatically and links to the releases page. Automatic checks/downloads are noted in the section; installation always requires confirmation.
+5. **Updates:** current version and live updater status (`update-status`); while downloading shows `update-progress` plus step and byte counts; actions include `update-check` (Check for Updates), `update-install` (Install Update… when `Ready`), and `update-download` (Open Download Page… when `DownloadRequired`). `Disabled` explains that this installation cannot update automatically and links to the releases page. Automatic checks/downloads are noted in the section; installation always requires confirmation. The titlebar update indicator (`update-indicator`) mirrors this same updater state for at-a-glance feedback: checking/installing shows a spinner, downloading shows a circular progress ring, and a ready/failed badge opens the corresponding confirmation modal (or Settings Updates) on click.
 6. **About:** app version and offline-first note; signed update checks are the only network feature; bundled fonts Inter + Vazirmatn and PDFium.
 
 ## Modals
@@ -175,7 +176,7 @@ Player/action/sidebar icons are SVG path constants in `src/ui.rs` compiled throu
 
 Key elements use descriptive `.key("...")` values referenced by `tests/ui_smoke.rs` and scripts. When renaming a key, update tests and scripts. Common keys:
 
-- Shell: `titlebar`, `app-logo`, `app-body`, `content`, `toast`, `modal-scrim`, `modal-sheet`.
+- Shell: `titlebar`, `app-logo`, `app-body`, `content`, `toast`, `modal-scrim`, `modal-sheet`, `update-indicator`, `update-indicator-spinner`, `update-indicator-progress`.
 - Sidebar: `sidebar`, `nav-library`, `nav-stats`, `nav-settings`, `add-course`, `theme-cycle`, `sidebar-toggle`.
 - Library/dashboard: `library`, `dashboard-hero`, `dashboard-overview`, `dash-metric-courses`, `dash-metric-videos`, `dash-metric-completed`, `dash-metric-watched`, `course-card-{id}`, `course-banner-{id}`, `course-open-{id}`, `course-menu-{id}`.
 - Course: `course-actions`, `course-body`, `course-seasons`, `course-videos`, `selected-season`, `chapter-toggle-{id}`, `video-row-{id}`, `video-open-{id}`, `video-tick-{id}`, `video-complete-{id}`.

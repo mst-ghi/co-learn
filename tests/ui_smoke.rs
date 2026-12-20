@@ -475,6 +475,58 @@ fn headless_ui_updates_settings_and_confirmation() {
 }
 
 #[test]
+fn headless_ui_header_update_indicator_states() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = new_state(dir.path());
+    state.updater.current_version = "0.2.0".to_string();
+    state.updater.view = View::Checking;
+
+    let mut rt = Runtime::new(
+        state,
+        co_learn::ui::view,
+        (1280.0, 800.0),
+        Env {
+            system_dark: true,
+            scale: 1.0,
+        },
+    );
+    rt.frame(0.0);
+    assert!(rt.find("update-indicator").is_some());
+    assert!(rt.find("update-indicator-spinner").is_some());
+    assert!(rt.find("update-indicator-progress").is_none());
+    // The indicator sits immediately left of the minimize control in the titlebar.
+    let (ix, _) = rt.find("update-indicator").expect("indicator renders");
+    let (mx, _) = rt.find("win-minimize").expect("minimize renders");
+    assert!(ix < mx, "indicator must be left of minimize ({ix} < {mx})");
+
+    rt.update(|s, _| {
+        s.updater.view = View::Downloading("0.2.1".to_string());
+        s.updater.progress = Some(co_learn::updater::UpdateProgress {
+            step: "downloading".to_string(),
+            downloaded: 512 * 1024,
+            total: 1024 * 1024,
+        });
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.find("update-indicator-progress").is_some());
+    assert!(rt.find("update-indicator-spinner").is_none());
+
+    rt.update(|s, _| {
+        s.updater.view = View::Ready("0.2.1".to_string());
+        s.updater.progress = None;
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.find("update-indicator").is_some());
+    let (ix, iy) = rt.find("update-indicator").expect("CTA renders");
+    rt.pointer_down(ix, iy);
+    rt.pointer_up(ix, iy);
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(matches!(rt.state.modal, Some(Modal::UpdateReady { .. })));
+}
+
+#[test]
 fn headless_ui_confirmation_dialog_actions_are_right_aligned() {
     let dir = tempfile::tempdir().unwrap();
     let mut state = new_state(dir.path());

@@ -1,6 +1,6 @@
 # Testing
 
-Co Learn has no JavaScript test runner. All tests are Rust (`cargo test`), including service integration tests, PDF rendering, Rune headless UI smoke tests, and the Linux updater version probe. The current suite is **42 tests** (29 unit, 1 PDF, 7 service, 4 headless Rune UI, 1 updater version probe).
+Co Learn has no JavaScript test runner. All tests are Rust (`cargo test`), including service integration tests, PDF rendering, Rune headless UI smoke tests, and the Linux updater version probe. The current suite is **43 tests** (29 unit, 1 PDF, 7 service, 5 headless Rune UI, 1 updater version probe).
 
 ## Running tests
 
@@ -35,7 +35,7 @@ CI runs formatting, clippy, and the full workspace test suite, then builds relea
 | File | Focus |
 | --- | --- |
 | `tests/service_tests.rs` | `scan_course_folder`/confirm/list/course detail; update structure preserving progress and removing deleted files; progress clamping, sessions, completion rules; subtitles/text/notes/bookmarks/export; stats buckets/weekly/streak/series; settings validation, backup/restore; stale open sessions cleaned on startup |
-| `tests/ui_smoke.rs` | Headless Rune flows: course/library with scan modal + cover/banner rendering; player open, auto-play state, drawer opening with notes, subtitles; PDF modal via real minimal PDF, resource preview, settings/stats screens; Settings → Updates status/progress, Ready install action, Update Ready confirmation modal, and Disabled state |
+| `tests/ui_smoke.rs` | Headless Rune flows: course/library with scan modal + cover/banner rendering; player open, auto-play state, drawer opening with notes, subtitles; PDF modal via real minimal PDF, resource preview, settings/stats screens; Settings → Updates status/progress, Ready install action, Update Ready confirmation modal, and Disabled state; confirmation dialog action footer is right-aligned and Escape dismisses it |
 | `tests/pdf_tests.rs` | PDFium loads the bundled Linux library and renders a minimal PDF page to RGBA |
 | `tests/version_probe.rs` | Linux staged-binary probe: `RUNE_STAGE_WARM=1 --version` prints `co-learn <version> (stable)` and exits 0 without a display server |
 

@@ -24,11 +24,11 @@ Co Learn uses a compact, editorial desktop layout built entirely with Rune view 
 
 ## Left sidebar
 
-A persistent left sidebar (`sidebar`) next to the content (`app-body`) holds all five main actions, so they are available on every screen except the full-bleed player:
+A persistent left sidebar (`sidebar`) next to the content (`app-body`) holds all five main actions, so they are available on every screen except the full-bleed player. It is a rounded card inset 12 px from the top, left, and bottom window edges (`sidebar-wrap`), so it reads as a floating panel instead of a strip glued to the window. The sidebar has no app logo, app label, or group section labels:
 
-- **MENU** section: Library (`nav-library`), Stats (`nav-stats`), Settings (`nav-settings`); the active screen is highlighted with the accent color.
-- **ACTIONS** section: Add Course (`add-course`) and the theme cycle button (`theme-cycle`, System → Dark → Light).
-- Bottom toggle (`sidebar-toggle`): minimizes the sidebar to a 64 px icon-only rail (no section labels) or expands it to 208 px with text labels. The state is saved to window settings and survives restarts.
+- Top navigation: Library (`nav-library`), Stats (`nav-stats`), Settings (`nav-settings`); the active screen is highlighted with the accent color.
+- Bottom actions, below a flexible spacer: Add Course (`add-course`) and the theme cycle button (`theme-cycle`, System → Dark → Light).
+- Bottom toggle (`sidebar-toggle`): minimizes the sidebar to a 64 px icon-only rail or expands it to 208 px with text labels. The state is saved to window settings and survives restarts.
 
 ## Screens
 
@@ -48,9 +48,10 @@ The home screen is a dashboard; the five main actions live in the left sidebar r
 
 ### Course (`course`)
 
-- Header: back (`course-back`), course title, **Actions ▾** (`course-actions`) opening an anchored menu:
+- Header: a single card (`course-header-card`) holds the back button (`course-back`), course title, optional description, **Actions ▾** (`course-actions`) opening an anchored menu:
   - `menu-update-course`, `menu-open-folder`, `menu-export-md`, `menu-export-json`, `menu-remove-course`.
-- Summary stats row (videos, completed, watched time, progress).
+- Inside that header card, a full-width stats row (`course-stats`) with equal-width stat elements (`stat-watched`, `stat-progress`, `stat-videos`, `stat-course-time`) for watched time, progress, videos, and course time.
+- Main content elements use a larger vertical gap (18 px) between sections on the library, course, stats, and settings screens.
 - Two-column body (`course-body`): a fixed-width seasons column on the left (`course-seasons`, 244 px) beside the videos area (`course-videos`), which grows to fill the remaining width.
 - **Seasons list** (`course-seasons`): vertical cards keyed `chapter-toggle-{id}`:
   - leading number badge parsed from chapter label (`chapter_label_parts`), clean title (badge prefix removed if redundant), progress bar/percentage, completed/total and duration.
@@ -104,7 +105,7 @@ Sections:
 
 ## Modals
 
-`modal_view` renders a scrim plus a centered sheet (`modal-sheet`, width 560, max height 540) with a scrollable body (520 × 340 max) and action footer. Keys:
+`modal_view` renders a scrim plus a centered, 14 px rounded sheet (`modal-sheet`, width 560, max height 560, 18 px padding, 14 px gaps) with a scrollable body (524 × 360 max) and a separated action footer (`modal-actions`). Actions are right-aligned with larger dialog buttons; destructive confirmations (**Remove**, **Clear Cache**) use the danger color instead of the accent. Keys:
 
 - **Scan preview:** `scan-cancel`, `scan-confirm` (label Add Course or Apply Update); shows root path, counts (or added/removed diff for updates), warnings (up to 8), chapter/video tree.
 - **Remove course:** `remove-cancel`, `remove-confirm`; states database removal only and files untouched.
@@ -127,7 +128,7 @@ Sections:
 | Dashboard course grid | 360 px |
 | Selected-season videos | 290 px |
 
-The left sidebar is 208 px when expanded or 64 px when minimized; the content width passed to the dashboard and course screens is the window width minus the sidebar width. The course seasons column is a fixed 244 px, and the videos grid uses the remaining width (minimum 290 px per video card). The player ignores the sidebar and uses the full window width. Player drawer width is capped to a fraction of window width, and modal bodies scroll rather than overflow.
+The left sidebar is 208 px when expanded or 64 px when minimized, plus a 12 px left inset; the content width passed to the dashboard and course screens is the window width minus that outer sidebar width. The course seasons column is a fixed 244 px, and the videos grid uses the remaining width (minimum 290 px per video card). The player ignores the sidebar and uses the full window width. Player drawer width is capped to a fraction of window width, and modal bodies scroll rather than overflow.
 
 ## Accessibility and keyboard
 

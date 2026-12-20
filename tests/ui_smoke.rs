@@ -473,3 +473,56 @@ fn headless_ui_updates_settings_and_confirmation() {
     rt.frame(1.0 / 60.0);
     assert!(rt.find("update-check").is_none());
 }
+
+#[test]
+fn headless_ui_confirmation_dialog_actions_are_right_aligned() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = new_state(dir.path());
+    state.modal = Some(Modal::RemoveCourse {
+        course_id: 1,
+        title: "Course".to_string(),
+    });
+    let mut rt = Runtime::new(
+        state,
+        co_learn::ui::view,
+        (1280.0, 800.0),
+        Env {
+            system_dark: true,
+            scale: 1.0,
+        },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+
+    let els = rt.elements();
+    let element = |key: &str| {
+        els.iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("confirmation dialog renders {key}"))
+    };
+    let sheet = element("modal-sheet");
+    let actions = element("modal-actions");
+    let cancel = element("remove-cancel");
+    let confirm = element("remove-confirm");
+    assert!(rt.find("modal-scrim").is_some());
+    assert!(actions.rect[2] > 400.0, "action footer spans the sheet");
+    assert!(
+        cancel.rect[0] + cancel.rect[2] <= confirm.rect[0] + 0.5,
+        "the destructive action is the last button"
+    );
+    // The sheet has 18 px of padding on each side.
+    let right_inset = sheet.rect[0] + sheet.rect[2] - (confirm.rect[0] + confirm.rect[2]);
+    assert!(
+        (right_inset - 18.0).abs() <= 2.0,
+        "actions sit at the sheet's padded right edge: inset={right_inset}"
+    );
+
+    rt.key(KeyEvent::from(Key::Escape));
+    rt.frame(1.0 / 60.0);
+    assert!(
+        rt.state.modal.is_none(),
+        "Escape dismisses the confirmation"
+    );
+    assert!(rt.find("modal-sheet").is_none());
+}

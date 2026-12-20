@@ -165,6 +165,46 @@ fn tiny_button(
     button(c, key, label, false, handler).px(6.0).py(2.0)
 }
 
+// Dialog actions get a slightly larger hit area than inline buttons.
+fn dialog_button(
+    c: Colors,
+    key: impl Into<String>,
+    label: impl Into<String>,
+    primary: bool,
+    handler: impl Fn(&mut AppState) + 'static,
+) -> El {
+    button(c, key, label, primary, handler)
+        .px(12.0)
+        .py(7.0)
+        .radius(8.0)
+}
+
+fn dialog_button_tx(
+    c: Colors,
+    key: impl Into<String>,
+    label: impl Into<String>,
+    primary: bool,
+    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
+) -> El {
+    button_tx(c, key, label, primary, handler)
+        .px(12.0)
+        .py(7.0)
+        .radius(8.0)
+}
+
+fn dialog_danger_button(
+    c: Colors,
+    key: impl Into<String>,
+    label: impl Into<String>,
+    handler: impl Fn(&mut AppState) + 'static,
+) -> El {
+    dialog_button(c, key, label, true, handler)
+        .fill(c.danger)
+        .border(1.0, c.danger)
+        .hover(c.danger.alpha(0.88))
+        .press(c.danger.alpha(0.78))
+}
+
 fn progress_bar(c: Colors, width: f32, pct: i64, color: Color) -> El {
     let clamped = pct.clamp(0, 100);
     let fill_width = (width * clamped as f32 / 100.0).max(if clamped > 0 { 3.0 } else { 0.0 });
@@ -513,7 +553,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let sidebar_visible = !matches!(s.screen, Screen::Player(_));
     let content_width = window_width
         - if sidebar_visible {
-            sidebar_width(s)
+            sidebar_outer_width(s)
         } else {
             0.0
         };
@@ -546,7 +586,19 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     }
     let mut body = row().key("app-body").w_full().grow(1.0).min_h(0.0);
     if sidebar_visible {
-        body = body.child(sidebar(c, s));
+        // Inset the sidebar card from the top, left and bottom edges so it reads as a
+        // floating panel rather than a strip glued to the window.
+        let outer_width = sidebar_outer_width(s);
+        body = body.child(
+            el().key("sidebar-wrap")
+                .w(outer_width)
+                .min_w(outer_width)
+                .h_full()
+                .pt(SIDEBAR_MARGIN)
+                .pb(SIDEBAR_MARGIN)
+                .pl(SIDEBAR_MARGIN)
+                .child(sidebar(c, s)),
+        );
     }
     body = body.child(
         el().key("content")
@@ -602,12 +654,19 @@ fn toast_bar(c: Colors, toast: &Toast) -> El {
 // Sidebar
 // --------------------------------------------------------------------------
 
+/// Breathing room between the sidebar card and the window edges.
+const SIDEBAR_MARGIN: f32 = 12.0;
+
 fn sidebar_width(s: &AppState) -> f32 {
     if s.settings.window_state.sidebar_minimized {
         64.0
     } else {
         208.0
     }
+}
+
+fn sidebar_outer_width(s: &AppState) -> f32 {
+    sidebar_width(s) + SIDEBAR_MARGIN
 }
 
 fn sidebar_item(
@@ -706,14 +765,6 @@ fn sidebar_item_tx(
         .on_press(move |s: &mut AppState, tx: &mut Tx| handler(s, tx))
 }
 
-fn sidebar_section(c: Colors, label: &str, minimized: bool) -> El {
-    if minimized {
-        el().w_full().h(1.0).fill(c.border)
-    } else {
-        text(label).font(type_::LABEL).color(c.muted).px(10.0)
-    }
-}
-
 fn sidebar(c: Colors, s: &AppState) -> El {
     let minimized = s.settings.window_state.sidebar_minimized;
     let width = sidebar_width(s);
@@ -722,35 +773,12 @@ fn sidebar(c: Colors, s: &AppState) -> El {
         .w(width)
         .min_w(width)
         .h_full()
-        .padding(8.0)
-        .gap(14.0)
+        .padding(10.0)
+        .gap(8.0)
+        .radius(14.0)
         .fill(c.card)
         .border(1.0, c.border)
-        .child(
-            row()
-                .w_full()
-                .h(30.0)
-                .gap(8.0)
-                .center_y()
-                .child(
-                    el().w(24.0)
-                        .h(24.0)
-                        .radius(6.0)
-                        .fill(c.accent)
-                        .center()
-                        .child(
-                            text("C")
-                                .font(TextStyle::new(13.0, 700.0))
-                                .color(c.accent_text),
-                        ),
-                )
-                .child(if minimized {
-                    el()
-                } else {
-                    heading("Co Learn", 14.0, c.text)
-                }),
-        )
-        .child(sidebar_section(c, "MENU", minimized))
+        // Primary navigation sits at the top of the sidebar.
         .child(
             col()
                 .gap(4.0)
@@ -782,7 +810,8 @@ fn sidebar(c: Colors, s: &AppState) -> El {
                     |s| s.navigate(Screen::Settings),
                 )),
         )
-        .child(sidebar_section(c, "ACTIONS", minimized))
+        .child(el().grow(1.0))
+        // Add Course and the theme selector live at the bottom of the sidebar.
         .child(
             col()
                 .gap(4.0)
@@ -821,7 +850,6 @@ fn sidebar(c: Colors, s: &AppState) -> El {
                     },
                 )),
         )
-        .child(el().grow(1.0))
         .child(sidebar_item(
             c,
             "sidebar-toggle",
@@ -874,7 +902,7 @@ fn library_view(s: &AppState, c: Colors, window_width: f32) -> El {
         .grow(1.0)
         .min_h(0.0)
         .padding(16.0)
-        .gap(14.0)
+        .gap(18.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
@@ -1146,42 +1174,51 @@ fn course_view(s: &AppState, c: Colors, window_width: f32) -> El {
         .grow(1.0)
         .min_h(0.0)
         .padding(14.0)
-        .gap(8.0)
+        .gap(18.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
-    content = content.child(
-        row()
-            .key("course-header")
-            .w_full()
-            .gap(8.0)
-            .center_y()
-            .child(button(c, "course-back", "← Library", false, |s| {
-                s.navigate(Screen::Library)
-            }))
-            .child(
-                col().grow(1.0).min_w(0.0).child(
-                    text(course.title.clone())
-                        .font(TextStyle::new(18.0, 650.0))
-                        .color(c.text)
-                        .dir(Direction::Ltr)
-                        .wrap(),
-                ),
-            )
-            .child(button(
-                c,
-                "course-actions",
-                "Actions ▾",
-                false,
-                move |s| s.toggle_course_menu(),
-            )),
-    );
+    // The back button, title, description and stats share a single header card.
+    let mut header_card = col()
+        .key("course-header-card")
+        .w_full()
+        .padding(14.0)
+        .gap(10.0)
+        .radius(12.0)
+        .fill(c.card)
+        .border(1.0, c.border)
+        .child(
+            row()
+                .key("course-header")
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(button(c, "course-back", "← Library", false, |s| {
+                    s.navigate(Screen::Library)
+                }))
+                .child(
+                    col().grow(1.0).min_w(0.0).child(
+                        text(course.title.clone())
+                            .font(TextStyle::new(18.0, 650.0))
+                            .color(c.text)
+                            .dir(Direction::Ltr)
+                            .wrap(),
+                    ),
+                )
+                .child(button(
+                    c,
+                    "course-actions",
+                    "Actions ▾",
+                    false,
+                    move |s| s.toggle_course_menu(),
+                )),
+        );
     if let Some(description) = course
         .description
         .as_deref()
         .filter(|d| !d.trim().is_empty())
     {
-        content = content.child(muted_text(description.to_string(), c.muted));
+        header_card = header_card.child(muted_text(description.to_string(), c.muted));
     }
 
     let total_line = match (course.total_duration_sec, course.time_progress_pct) {
@@ -1198,23 +1235,23 @@ fn course_view(s: &AppState, c: Colors, window_width: f32) -> El {
         .key("course-stats")
         .w_full()
         .gap(6.0)
-        .child(stat_card(
+        .child(course_stat(
             c,
             "Watched",
             format_duration(course.total_watched_sec),
         ))
-        .child(stat_card(
+        .child(course_stat(
             c,
             "Progress",
             format!("{}%", course.progress_pct),
         ))
-        .child(stat_card(
+        .child(course_stat(
             c,
             "Videos",
             format!("{} / {}", course.completed_count, course.video_count),
         ))
-        .child(stat_card(c, "Course time", total_line));
-    content = content.child(cards);
+        .child(course_stat(c, "Course time", total_line));
+    content = content.child(header_card.child(cards));
 
     let chapter_stagger = Stagger::new(0.035);
     let mut season_cards = Vec::new();
@@ -1569,6 +1606,28 @@ fn stat_card(c: Colors, title: &'static str, value: String) -> El {
         .radius(8.0)
         .fill(c.card)
         .border(1.0, c.border)
+        .child(text(title).font(type_::LABEL).color(c.muted))
+        .child(
+            text(value)
+                .font(TextStyle::new(15.0, 650.0))
+                .color(c.text)
+                .wrap(),
+        )
+}
+
+// Full-width stat element used inside the single course header card. It has a
+// subtle inset surface instead of its own border so the header reads as one card.
+fn course_stat(c: Colors, title: &'static str, value: String) -> El {
+    col()
+        .key(format!("stat-{}", title.to_lowercase().replace(' ', "-")))
+        .motion(Spring::new(0.24, 0.0))
+        .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
+        .grow(1.0)
+        .min_w(0.0)
+        .padding(10.0)
+        .gap(2.0)
+        .radius(8.0)
+        .fill(c.bg.alpha(0.45))
         .child(text(title).font(type_::LABEL).color(c.muted))
         .child(
             text(value)
@@ -2815,7 +2874,7 @@ fn stats_view(s: &AppState, c: Colors, dark: bool) -> El {
         .grow(1.0)
         .min_h(0.0)
         .padding(14.0)
-        .gap(8.0)
+        .gap(18.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
@@ -3014,7 +3073,7 @@ fn settings_view(s: &AppState, c: Colors) -> El {
         .grow(1.0)
         .min_h(0.0)
         .padding(14.0)
-        .gap(8.0)
+        .gap(18.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
@@ -3430,10 +3489,10 @@ fn modal_view(s: &AppState, c: Colors, dark: bool, modal: &Modal) -> El {
                 body,
                 row()
                     .gap(8.0)
-                    .child(button(c, "scan-cancel", "Cancel", false, |s| {
+                    .child(dialog_button(c, "scan-cancel", "Cancel", false, |s| {
                         s.modal = None
                     }))
-                    .child(button(c, "scan-confirm", action, true, |s| {
+                    .child(dialog_button(c, "scan-confirm", action, true, |s| {
                         s.confirm_scan_modal()
                     })),
             )
@@ -3460,12 +3519,17 @@ fn modal_view(s: &AppState, c: Colors, dark: bool, modal: &Modal) -> El {
                 body,
                 row()
                     .gap(8.0)
-                    .child(button(c, "remove-cancel", "Cancel", false, |s| {
+                    .child(dialog_button(c, "remove-cancel", "Cancel", false, |s| {
                         s.modal = None
                     }))
-                    .child(button(c, "remove-confirm", "Remove", true, move |s| {
-                        s.remove_course(id);
-                    })),
+                    .child(dialog_danger_button(
+                        c,
+                        "remove-confirm",
+                        "Remove",
+                        move |s| {
+                            s.remove_course(id);
+                        },
+                    )),
             )
         }
         Modal::ClearSubtitleCache => sheet_with_actions(
@@ -3477,13 +3541,18 @@ fn modal_view(s: &AppState, c: Colors, dark: bool, modal: &Modal) -> El {
             ),
             row()
                 .gap(8.0)
-                .child(button(c, "cache-cancel", "Cancel", false, |s| {
+                .child(dialog_button(c, "cache-cancel", "Cancel", false, |s| {
                     s.modal = None
                 }))
-                .child(button(c, "cache-confirm", "Clear Cache", true, |s| {
-                    s.clear_subtitle_cache();
-                    s.modal = None;
-                })),
+                .child(dialog_danger_button(
+                    c,
+                    "cache-confirm",
+                    "Clear Cache",
+                    |s| {
+                        s.clear_subtitle_cache();
+                        s.modal = None;
+                    },
+                )),
         ),
         Modal::ConfirmClose => {
             let playing = s.player.as_ref().map(|p| p.is_playing()).unwrap_or(false);
@@ -3498,12 +3567,16 @@ fn modal_view(s: &AppState, c: Colors, dark: bool, modal: &Modal) -> El {
                 label_text(message, c.text),
                 row()
                     .gap(8.0)
-                    .child(button(c, "close-cancel", "Cancel", false, |s| {
+                    .child(dialog_button(c, "close-cancel", "Cancel", false, |s| {
                         s.modal = None
                     }))
-                    .child(button_tx(c, "close-confirm", "Close", true, |s, tx| {
-                        s.confirm_close(tx)
-                    })),
+                    .child(dialog_button_tx(
+                        c,
+                        "close-confirm",
+                        "Close",
+                        true,
+                        |s, tx| s.confirm_close(tx),
+                    )),
             )
         }
         Modal::RestartPrompt => sheet_with_actions(
@@ -3515,10 +3588,10 @@ fn modal_view(s: &AppState, c: Colors, dark: bool, modal: &Modal) -> El {
             ),
             row()
                 .gap(8.0)
-                .child(button(c, "restart-later", "Later", false, |s| {
+                .child(dialog_button(c, "restart-later", "Later", false, |s| {
                     s.modal = None
                 }))
-                .child(button(c, "restart-now", "Restart Now", true, |_| {
+                .child(dialog_button(c, "restart-now", "Restart Now", true, |_| {
                     let _ = crate::service::restart_process();
                 })),
         ),
@@ -3541,10 +3614,10 @@ fn modal_view(s: &AppState, c: Colors, dark: bool, modal: &Modal) -> El {
                 body,
                 row()
                     .gap(8.0)
-                    .child(button(c, "update-later", "Later", false, |s| {
+                    .child(dialog_button(c, "update-later", "Later", false, |s| {
                         s.modal = None
                     }))
-                    .child(button(
+                    .child(dialog_button(
                         c,
                         "update-install-confirm",
                         "Restart & Install",
@@ -3572,10 +3645,14 @@ fn modal_view(s: &AppState, c: Colors, dark: bool, modal: &Modal) -> El {
                 body,
                 row()
                     .gap(8.0)
-                    .child(button(c, "update-download-later", "Later", false, |s| {
-                        s.modal = None
-                    }))
-                    .child(button(
+                    .child(dialog_button(
+                        c,
+                        "update-download-later",
+                        "Later",
+                        false,
+                        |s| s.modal = None,
+                    ))
+                    .child(dialog_button(
                         c,
                         "update-download-confirm",
                         "Open Download Page",
@@ -3599,27 +3676,35 @@ fn sheet_with_actions(c: Colors, title: &str, body: El, actions: El) -> El {
         .motion(Spring::new(0.26, 0.0))
         .transition(Transition::offset(0.0, 12.0).combined(Transition::opacity()))
         .w(560.0)
-        .max_h(540.0)
-        .padding(14.0)
-        .gap(10.0)
-        .radius(10.0)
+        .max_h(560.0)
+        .padding(18.0)
+        .gap(14.0)
+        .radius(14.0)
         .fill(c.card)
         .border(1.0, c.border)
         .role("dialog")
         .label(title.to_string())
         .modal(true, |s: &mut AppState| s.modal = None)
-        .child(heading(title.to_string(), 16.0, c.text))
+        .child(heading(title.to_string(), 17.0, c.text))
         .child(
             col()
                 .key("modal-body")
-                .w(520.0)
-                .max_h(340.0)
+                .w(524.0)
+                .max_h(360.0)
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
                 .child(body),
         )
-        .child(actions)
+        .child(el().w_full().h(1.0).fill(c.border.alpha(0.7)))
+        // Actions are right-aligned so the primary/destructive choice reads as the last step.
+        .child(
+            row()
+                .key("modal-actions")
+                .w_full()
+                .child(el().grow(1.0))
+                .child(actions),
+        )
 }
 
 fn resource_preview_modal(c: Colors, dark: bool, preview: &ResourcePreviewState) -> El {
@@ -3641,7 +3726,7 @@ fn resource_preview_modal(c: Colors, dark: bool, preview: &ResourcePreviewState)
                 body,
                 row()
                     .gap(8.0)
-                    .child(button(c, "preview-close", "Close", false, |s| {
+                    .child(dialog_button(c, "preview-close", "Close", false, |s| {
                         s.modal = None
                     })),
             )
@@ -3669,7 +3754,7 @@ fn resource_preview_modal(c: Colors, dark: bool, preview: &ResourcePreviewState)
                 body,
                 row()
                     .gap(8.0)
-                    .child(button(c, "preview-close", "Close", false, |s| {
+                    .child(dialog_button(c, "preview-close", "Close", false, |s| {
                         s.modal = None
                     })),
             )
@@ -3706,26 +3791,26 @@ fn resource_preview_modal(c: Colors, dark: bool, preview: &ResourcePreviewState)
                 body,
                 row()
                     .gap(8.0)
-                    .child(button(c, "pdf-prev", "Previous", false, |s| {
+                    .child(dialog_button(c, "pdf-prev", "Previous", false, |s| {
                         s.pdf_page_delta(-1)
                     }))
-                    .child(button(c, "pdf-next", "Next", false, |s| {
+                    .child(dialog_button(c, "pdf-next", "Next", false, |s| {
                         s.pdf_page_delta(1)
                     }))
-                    .child(button(c, "pdf-zoom-out", "Zoom -", false, |s| {
+                    .child(dialog_button(c, "pdf-zoom-out", "Zoom -", false, |s| {
                         s.pdf_zoom(-0.25)
                     }))
-                    .child(button(c, "pdf-zoom-in", "Zoom +", false, |s| {
+                    .child(dialog_button(c, "pdf-zoom-in", "Zoom +", false, |s| {
                         s.pdf_zoom(0.25)
                     }))
-                    .child(button_tx(
+                    .child(dialog_button_tx(
                         c,
                         "pdf-open-system",
                         "Open with system",
                         false,
                         move |s, tx| s.open_resource_external(resource_id, tx),
                     ))
-                    .child(button(c, "preview-close", "Close", false, |s| {
+                    .child(dialog_button(c, "preview-close", "Close", false, |s| {
                         s.modal = None
                     })),
             )

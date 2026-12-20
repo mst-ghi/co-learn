@@ -109,8 +109,8 @@ Notes:
 3. Run local validation (`cargo fmt --check`, clippy, tests).
 4. Commit and create an annotated tag `vX.Y.Z`, then push the tag:
    ```sh
-   git tag -a v0.3.1 -m "Co Learn v0.3.1"
-   git push origin v0.3.1
+   git tag -a v0.3.2 -m "Co Learn v0.3.2"
+   git push origin v0.3.2
    ```
 5. Watch the release workflow (`build` Linux/Windows + `publish`); verify both renamed receipts, all installers (`.deb`, `.AppImage`, setup `.exe`, `.msix`, `win-zip`), and signed `latest.json` attach to the GitHub Release. Check `latest.json` contains the expected target keys (`linux-x64-appimage`, `linux-x86_64-deb`, `windows-x86_64`, `windows-x86_64-setup`, `windows-x86_64-msix`) and that Steps 4-5 report green.
 6. Optionally smoke-test installers and updates:
